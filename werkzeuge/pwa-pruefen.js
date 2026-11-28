@@ -56,7 +56,7 @@ for (const p of pfade) {
 
 // Umgekehrt: Wird etwas ausgeliefert, das nicht vorgemerkt ist?
 const auslieferung = [
-  "index.html", "verwaltung.html", "manifest.webmanifest",
+  "index.html", "manifest.webmanifest",
   ...fs.readdirSync(path.join(WURZEL, "src")).map(d => `src/${d}`),
   ...fs.readdirSync(path.join(WURZEL, "icons")).map(d => `icons/${d}`),
 ];
@@ -65,7 +65,7 @@ melde(vergessen.length === 0,
   vergessen.length ? `nicht vorgemerkt: ${vergessen.join(", ")}` : "keine Datei vergessen");
 
 // Die Seiten müssen Manifest und Symbol verlinken.
-for (const seite of ["index.html", "verwaltung.html", "training.html", "verlauf.html"]) {
+for (const seite of ["index.html"]) {
   const html = lies(seite);
   melde(html.includes('rel="manifest"'), `${seite} verlinkt das Manifest`);
   melde(/name="theme-color"/.test(html), `${seite} setzt theme-color`);

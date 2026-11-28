@@ -3,104 +3,233 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#d4462a">
-<meta name="description" content="Übungskatalog und Trainingsplanung für den 2er-Split.">
+<meta name="theme-color" content="#27553c">
+<meta name="description" content="Fit mit 90 — Trainingsplan A/B/C mit Übungsclips, alles auf dem Gerät.">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icons/icon-192.png">
 <link rel="apple-touch-icon" href="./icons/icon-192.png">
-<title>Fitness</title>
+<title>Fit mit 90</title>
 <style>
   :root {
-    --bg: #f6f7f9; --card: #fff; --ink: #16181d; --muted: #62676f;
-    --line: #dfe2e7; --accent: #d4462a; --chip: #eef0f3;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #121418; --card: #1c1f25; --ink: #eceef1; --muted: #9aa1ab;
-      --line: #2c313a; --accent: #ff6b47; --chip: #262b33;
-    }
+    color-scheme: light dark;
+    --hintergrund: light-dark(#f3f6ef, #182018);
+    --flaeche: light-dark(#fffefa, #242d24);
+    --text: light-dark(#18281d, #f0f4ec);
+    --leise: light-dark(#516052, #b3c0b0);
+    --linie: light-dark(#d2dbcf, #455245);
+    --akzent: light-dark(#27553c, #b8e197);
+    --akzent-text: light-dark(#ffffff, #162412);
+    --auswahl: light-dark(#e1eedb, #354732);
+    --fokus: light-dark(#2c6344, #caf1a6);
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body {
-    margin: 0; background: var(--bg); color: var(--ink);
-    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    padding: max(24px, env(safe-area-inset-top)) 16px 40px;
+    margin: 0; background: var(--hintergrund); color: var(--text);
+    font: 15px/1.45 "Segoe UI", system-ui, sans-serif;
+    padding: max(14px, env(safe-area-inset-top)) 12px max(28px, env(safe-area-inset-bottom));
   }
-  .wrap { max-width: 560px; margin: 0 auto; }
-
-  header { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
-  header img { width: 44px; height: 44px; border-radius: 11px; }
-  h1 { font-size: 1.5rem; margin: 0; letter-spacing: -0.02em; }
-
-  /* Die beiden Trainingstage nebeneinander — der Einstieg ins Training. */
-  .tage { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
-  a.tag-kachel {
-    display: flex; flex-direction: column; justify-content: space-between;
-    min-height: 148px; padding: 18px;
-    background: var(--card); border: 1px solid var(--line);
-    border-top: 4px solid var(--tagfarbe);
-    border-radius: 14px; color: inherit; text-decoration: none;
+  main { max-width: 820px; margin: 0 auto; }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: 29px; line-height: 1.1; font-weight: 600; letter-spacing: -.035em; }
+  h2 { font-size: 22px; font-weight: 600; letter-spacing: -.02em; }
+  .kopf { padding: 4px 2px 15px; }
+  :is(.kopf p, .einheit-kopf p, .rollenname, .ablauf span, #c-leer, .hilfe) { color: var(--leise); }
+  :is(button, select, input) {
+    font: inherit; color: inherit; background: var(--flaeche);
+    border: 1px solid var(--linie); border-radius: 8px; min-height: 38px; padding: 6px 9px;
   }
-  a.tag-kachel:hover { border-color: var(--tagfarbe); border-top-color: var(--tagfarbe); }
-  .tag-kachel .name { font-size: 1.45rem; font-weight: 700; letter-spacing: -0.02em; }
-  .tag-kachel .anzahl { font-size: 0.86rem; color: var(--muted); }
-  .tag-kachel .anzahl b {
-    display: block; font-size: 1.8rem; line-height: 1.1; color: var(--tinte);
-    font-variant-numeric: tabular-nums; font-weight: 700;
+  button { cursor: pointer; }
+  :is(button, select, input, summary):focus-visible { outline: 2px solid var(--fokus); outline-offset: 2px; }
+  button:disabled { opacity: .55; cursor: default; }
+  .einheiten { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+  .einheiten button { min-height: 44px; font-weight: 600; }
+  .einheiten span { margin-left: 4px; font-weight: 400; }
+  :is(.einheiten button[aria-pressed="true"], .aktion) {
+    background: var(--akzent); border-color: var(--akzent); color: var(--akzent-text);
   }
-
-  a.kachel {
-    display: block; width: 100%; text-align: left; font: inherit;
-    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
-    padding: 16px 18px; color: inherit; text-decoration: none; margin-bottom: 26px;
+  .bereich { background: var(--flaeche); border: 1px solid var(--linie); border-radius: 12px; padding: 15px 16px; }
+  .einheit-kopf { display: flex; justify-content: space-between; gap: 8px 16px; align-items: start; flex-wrap: wrap; }
+  .fortschritt { text-align: right; }
+  :is(output, input[type="number"]) { font-variant-numeric: tabular-nums; }
+  output { display: block; font-weight: 600; }
+  progress { display: block; width: 100%; height: 7px; margin: 12px 0; accent-color: var(--akzent); }
+  .uebungszeile {
+    display: grid;
+    grid-template-columns: minmax(110px, .72fr) minmax(0, 2fr) 58px minmax(102px, .8fr);
+    gap: 8px 11px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--linie);
   }
-  a.kachel + a.kachel { margin-top: -18px; }
-  a.kachel:hover { border-color: var(--accent); }
-  .kachel h2 { margin: 0 0 3px; font-size: 1.05rem; }
-  .kachel p { margin: 0; color: var(--muted); font-size: 0.88rem; }
-
+  .spaltenkopf { color: var(--leise); font-size: 13px; padding: 0 0 5px; }
+  .rollenname { display: block; font-size: 12px; }
+  .uebungsname { min-width: 0; overflow-wrap: anywhere; display: flex; align-items: center; gap: 6px; }
+  .uebungsname > :first-child { flex: 1 1 auto; min-width: 0; }
+  :is(select, input) { display: block; width: 100%; min-width: 0; }
+  .satzfeld { min-width: 0; }
+  .satzfeld span { display: none; }
+  .satzgruppe { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-width: 0; }
+  .satzgruppe button { min-width: 28px; min-height: 33px; padding-inline: 5px; }
+  .satzgruppe button[aria-pressed="true"] { color: var(--text); background: var(--auswahl); border-color: var(--akzent); }
+  /* Clip-Knopf: gefüllt, wenn ein Clip liegt, sonst zurückhaltend gestrichelt. */
+  button.clip { flex: 0 0 auto; min-width: 44px; padding-inline: 8px; font-size: 13px; font-weight: 600; }
+  button.clip.leer { border-style: dashed; color: var(--leise); font-weight: 400; }
+  button.clip.da { background: var(--auswahl); border-color: var(--akzent); }
+  .zuruecksetzen { margin-top: 10px; background: none; color: var(--leise); }
+  .ablauf { display: grid; margin-top: 9px; }
+  .ablauf > * { padding: 8px 0; }
+  .ablauf > div { display: flex; align-items: baseline; gap: 5px 12px; flex-wrap: wrap; }
+  summary { font-weight: 600; padding-block: 3px; cursor: pointer; }
+  .felder { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin-top: 8px; }
+  .felder label > span { display: block; color: var(--leise); font-size: 13px; margin-bottom: 3px; }
+  .felder .mitclip { display: flex; gap: 6px; align-items: center; }
+  .wahl { display: grid; gap: 4px; margin-top: 14px; }
+  .wahl > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+  .kettlebell-liste { margin-block: 12px; padding-left: 24px; }
+  .kettlebell-liste li { padding: 5px 0; }
+  .kettlebell-liste li > div { display: flex; align-items: center; gap: 8px; }
+  .kettlebell-liste span { overflow-wrap: anywhere; flex: 1 1 auto; }
+  #c-leer { margin: 10px 0; }
+  #kettlebell details { margin-top: 12px; }
   .hinweis {
-    background: var(--chip); border-radius: 12px; padding: 14px 16px;
-    font-size: 0.88rem; color: var(--muted); margin-bottom: 12px;
+    margin-top: 14px; background: var(--flaeche); border: 1px solid var(--linie);
+    border-radius: 12px; padding: 12px 14px; font-size: 14px;
   }
-  .hinweis b { color: var(--ink); }
-  .hinweis button {
-    font: inherit; margin-top: 10px; cursor: pointer;
-    background: var(--accent); color: #fff; border: none;
-    border-radius: 8px; padding: 8px 14px; font-weight: 600;
+  .hinweis button { margin-top: 8px; }
+
+  /* ---------- Clip-Fenster ---------- */
+  dialog {
+    border: none; border-radius: 14px; padding: 0; width: min(560px, 94vw);
+    background: var(--flaeche); color: var(--text); max-height: 92vh;
   }
-  /* Auf schmalen Geräten bleiben es zwei Spalten — nur etwas kompakter. */
-  @media (max-width: 420px) {
-    .tage { gap: 10px; }
-    a.tag-kachel { min-height: 124px; padding: 14px; }
-    .tag-kachel .name { font-size: 1.25rem; }
-    .tag-kachel .anzahl b { font-size: 1.5rem; }
+  dialog::backdrop { background: rgba(0, 0, 0, .6); }
+  .dlg-kopf { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; }
+  .dlg-kopf h2 { font-size: 18px; overflow-wrap: anywhere; }
+  .dlg-koerper { padding: 0 14px 14px; }
+  dialog video, dialog .kein-clip {
+    display: block; width: 100%; max-height: 62vh; aspect-ratio: 3 / 4;
+    border-radius: 10px; background: #000; object-fit: contain;
   }
+  dialog .kein-clip {
+    background: var(--hintergrund); color: var(--leise); display: grid; place-items: center;
+    text-align: center; padding: 16px; aspect-ratio: 16 / 9;
+  }
+  .dlg-fuss { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .dlg-fuss .hilfe { flex: 1 1 100%; font-size: 13px; }
+  .meldung {
+    position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%);
+    background: var(--text); color: var(--hintergrund); padding: 9px 15px;
+    border-radius: 999px; font-size: 14px; z-index: 50; opacity: 0;
+    pointer-events: none; transition: opacity .2s; max-width: 90vw; text-align: center;
+  }
+  .meldung.an { opacity: 1; }
+
+  @media (max-width: 540px) {
+    body { padding-inline: 8px; }
+    .bereich { padding: 11px; }
+    .einheiten span { display: block; margin: 0; font-size: 12px; }
+    .uebungszeile { grid-template-columns: minmax(0, 1fr) minmax(76px, auto); }
+    .spaltenkopf { display: none; }
+    .gruppenname { grid-column: 1 / -1; }
+    .satzfeld { display: grid; grid-template-columns: auto 42px; align-items: center; gap: 4px; }
+    .satzfeld span { display: inline; font-size: 12px; }
+    input[type="number"] { padding-inline: 4px; }
+    .satzgruppe { grid-column: 1 / -1; }
+    .fortschritt { text-align: left; }
+    .felder { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (pointer: coarse) {
+    :is(button, select, input, summary) { min-height: 44px; }
+    .satzgruppe button { min-width: 44px; min-height: 44px; }
+    :is(input, select) { font-size: 16px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <img src="./icons/icon-192.png" alt="">
-    <h1>Fitness</h1>
+<main>
+  <header class="kopf">
+    <h1>Fit mit 90</h1>
+    <p>Trainingsplan A/B/C · Clips liegen auf dem Gerät</p>
   </header>
 
-  <div class="tage" id="tage"></div>
+  <nav class="einheiten" aria-label="Trainingseinheit">
+    <button type="button" data-tag="A" aria-pressed="true">A <span>Beine &amp; Rücken</span></button>
+    <button type="button" data-tag="B" aria-pressed="false">B <span>Brust &amp; Schulter</span></button>
+    <button type="button" data-tag="C" aria-pressed="false">C <span>Kettlebells</span></button>
+  </nav>
 
-  <a class="kachel" href="./verlauf.html">
-    <h2>Verlauf</h2>
-    <p>Alle absolvierten Trainings — nachschlagen und exportieren</p>
-  </a>
+  <section id="kraft" class="bereich" aria-labelledby="schwerpunkt">
+    <div class="einheit-kopf">
+      <div>
+        <h2 id="schwerpunkt">Beine &amp; Rücken</h2>
+        <p>Beispielverteilung · rund 90 Min.</p>
+      </div>
+      <div class="fortschritt" aria-live="polite">
+        <output id="satzsumme"></output>
+        <p id="erledigt"></p>
+      </div>
+    </div>
+    <progress id="fortschritt" max="15" value="0" aria-label="Abgehakte Arbeitssätze"></progress>
+    <div class="spaltenkopf uebungszeile" aria-hidden="true">
+      <span>Bereich</span><span>Übung · Clip</span><span>Sätze</span><span>Abhaken</span>
+    </div>
+    <div id="uebungen"></div>
+    <button type="button" class="zuruecksetzen" id="btnZuruecksetzen">Häkchen zurücksetzen</button>
+    <div class="ablauf">
+      <div><strong>Kraft</strong><span>Aufwärmsätze vor den Arbeitssätzen</span></div>
+      <details id="plyo-bereich">
+        <summary>Plyo zwischen den Kraftsätzen</summary>
+        <div id="plyo" class="felder"></div>
+      </details>
+      <div><strong>Rumpf</strong><span>ROM</span></div>
+      <div><strong>Ausdauer</strong><span>20–30 Min. zum Schluss</span></div>
+    </div>
+  </section>
 
-  <a class="kachel" href="./verwaltung.html">
-    <h2>Einstellungen</h2>
-    <p>Übungen anlegen, bearbeiten und Videosequenzen markieren</p>
-  </a>
+  <section id="kettlebell" class="bereich" aria-labelledby="c-titel" hidden>
+    <div class="einheit-kopf">
+      <div>
+        <h2 id="c-titel">Kettlebell-Ganzkörper</h2>
+        <p>Optionaler dritter Abend</p>
+      </div>
+      <output id="c-anzahl" aria-live="polite"></output>
+    </div>
+    <div class="wahl">
+      <label for="c-wahl">Übung aus deinem Pool</label>
+      <div>
+        <select id="c-wahl"></select>
+        <button type="button" id="c-hinzufuegen" class="aktion">Hinzufügen</button>
+      </div>
+    </div>
+    <ol id="c-liste" class="kettlebell-liste" aria-label="Deine Auswahl für heute"></ol>
+    <p id="c-leer">Wähle deine Übungen in der Reihenfolge, in der du sie machen möchtest.</p>
+    <details>
+      <summary>Kettlebell-Pool bearbeiten</summary>
+      <div id="pool" class="felder"></div>
+    </details>
+  </section>
 
-  <div class="hinweis" id="installHinweis" hidden></div>
-  <div class="hinweis" id="offlineHinweis" hidden></div>
-</div>
+  <div class="hinweis" id="hinweis" hidden></div>
+</main>
 
-<script type="module" src="./src/start.js"></script>
+<dialog id="clipFenster" aria-labelledby="clipTitel">
+  <div class="dlg-kopf">
+    <h2 id="clipTitel">Clip</h2>
+    <button type="button" id="clipZu" aria-label="Schließen">✕</button>
+  </div>
+  <div class="dlg-koerper">
+    <div id="clipAnzeige"></div>
+    <div class="dlg-fuss">
+      <button type="button" class="aktion" id="clipWaehlen">Clip wählen</button>
+      <button type="button" id="clipEntfernen" hidden>Entfernen</button>
+      <p class="hilfe" id="clipInfo"></p>
+    </div>
+  </div>
+  <!-- Der Clip wird in die Datenbank der App kopiert und läuft danach ohne Netz. -->
+  <input type="file" id="clipDatei" accept="video/*" hidden>
+</dialog>
+
+<div class="meldung" id="meldung" role="status"></div>
+
+<script type="module" src="./src/app.js"></script>
 </body>
 </html>

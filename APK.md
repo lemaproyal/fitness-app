@@ -37,8 +37,7 @@ installieren.
 
 1. Die Secrets sind hinterlegt (siehe oben) – am besten **vor** dem Merge.
 2. Der Pull Request mit der APK ist gemergt. Dadurch sind auch die angepassten
-   Web-Dateien (`src/datei.js`, `src/pwa.js`, `sw.js`) auf GitHub Pages. Ohne
-   sie kann die APK nicht exportieren.
+   Web-Dateien (Stand 28.11.2026: `index.html`, `src/`, `sw.js`) auf GitHub Pages.
 3. Unter **Releases** (rechte Spalte auf der Repository-Seite) steht „Fitness-App
    für Android“, und in dessen Beschreibung „Stand: Commit … vom <heutiges Datum>“. Ein grüner Lauf allein reicht nicht – ohne
    Secrets ist er auch grün, veröffentlicht aber nichts. Fehlt das Release:
@@ -46,31 +45,30 @@ installieren.
 
 ## Am Handy installieren
 
-1. **Erst in der alten App sichern:** Einstellungen → `⋯` → **Exportieren**.
-   Die APK beginnt mit einer leeren Datenbank. Selbst hochgeladene Videodateien
-   sind in der Sicherung nicht enthalten (verlinkte YouTube-Videos schon) – die
-   müssten in der APK neu hinzugefügt werden.
+1. Fit mit 90 (seit 28.11.2026) hat keinen Export. Clips und Auswahl fangen in einer
+   neuen Installation leer an. **Eine bestehende APK nie deinstallieren**, sondern
+   die neue darüberlegen. Dann bleiben die Clips erhalten.
 2. Am Handy öffnen:
    https://github.com/lemaproyal/fitness-app/releases/download/apk/fitness.apk
 3. Die heruntergeladene Datei antippen. Beim ersten Mal fragt Android, ob der
    Browser Apps installieren darf → **Zulassen**. Danach **Installieren**.
    Google Play Protect warnt möglicherweise vor einer unbekannten App → **Trotzdem
    installieren**. Die App stammt von dir selbst.
-4. App „Fitness“ öffnen → Einstellungen → `⋯` → **Importieren** → Sicherung wählen.
-5. **Nachsehen**, ob Übungen und Verlauf in der APK vollständig da sind.
-6. Erst dann die alte Web-App vom Startbildschirm entfernen, damit nicht aus
-   Versehen dort weitertrainiert wird.
+4. App öffnen. Sie zeigt Fit mit 90. Clips über „+ Clip“ aus den Originaldateien zuordnen.
 
-## Sichern bleibt sinnvoll
+## Sichern
 
-Exporte landen in der APK direkt im Ordner **Downloads** des Handys. Gegen ein
-verlorenes oder kaputtes Handy hilft nur eine Kopie woanders, z. B. Google Drive.
+Fit mit 90 hat keinen Export (28.11.2026). Gegen Verlust schützen die Originalclips
+auf PC und Handy. Die alte Exportfunktion der APK-Brücke (`DateiBruecke.java`) bleibt
+in der Hülle, wird von der neuen Seite aber nicht genutzt.
 
 ## Für Entwickler
 
 - Gebaut und geprüft wird von `.github/workflows/apk.yml`: Test-APK bauen, im
   Android-Emulator prüfen (`android/test/emulator-test.sh`, Screenshots unter
-  **Artifacts → test-ergebnis**), dann die signierte APK bauen.
+  **Artifacts → test-ergebnis**), dann die signierte APK bauen. Achtung (28.11.2026):
+  Der Emulatortest prüft noch Seiten der alten App und muss vor der nächsten Änderung
+  an `android/` auf Fit mit 90 umgestellt werden.
 - Der Lauf vergleicht den Schlüssel mit `android/signatur-fingerabdruck.txt`. So
   fällt ein falsch hinterlegtes Secret auf, bevor eine unpassende APK erscheint.
 - Die Versionsnummer ist die Zahl der Commits und steigt deshalb immer. Die Historie

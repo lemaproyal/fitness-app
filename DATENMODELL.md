@@ -1,137 +1,56 @@
-# Datenmodell
+# Datenmodell — Fit mit 90
 
-Alle Daten liegen in IndexedDB unter dem Namen `fitness`, ausschließlich auf dem Gerät.
-Nichts wird an einen Server gesendet.
+Stand 28.11.2026 (`v18`). Alle Daten liegen in IndexedDB unter dem Namen **`fitmit90`**,
+ausschließlich auf dem Gerät. Nichts wird an einen Server gesendet. Code: [src/speicher.js](src/speicher.js).
+
+Die Datenbank `fitness` der alten App (bis `v17`) wird nicht mehr gelesen. Ihre
+Beschreibung steht in der Git-Historie bis Commit `1bac4a2`.
 
 ## Speicher
 
 | Speicher | Schlüssel | Inhalt |
 |---|---|---|
-| `uebungen` | `id` (Slug) | Übungskatalog — der Baukasten |
-| `medien` | `id` (UUID) | Videoblobs und Standbilder, getrennt von den Übungen |
-| `workouts` | `id` (UUID) | Zusammengestellte Trainingseinheiten |
-| `protokoll` | `id` (UUID) | Absolvierte Sätze mit Datum |
-| `einstellungen` | `schluessel` | Schlüssel/Wert-Paare |
+| `zustand` | `id` = `"app"` | Ein Datensatz `{ id, wert }` mit allem, was gewählt und abgehakt ist |
+| `clips` | `schluessel` | Je Übungsname ein Videoclip als Blob |
 
-Übungen und Medien sind getrennt, weil die Listenansicht sonst bei jedem Aufruf
-alle Videos mitladen müsste. Die Übung merkt sich nur eine `medienId`.
-
-## `uebungen`
-
-| Feld | Typ | Bedeutung |
-|---|---|---|
-| `id` | String | Slug aus dem Namen, z. B. `bankdruecken-kurzhantel` |
-| `name`, `nameAlt[]` | String | Anzeigename und Synonyme (beides durchsuchbar) |
-| `kategorie` | String | Eine der neun aus `stammdaten.js` |
-| `tag` | `"A"` \| `"B"` | Wird aus der Kategorie abgeleitet, nicht von Hand gesetzt |
-| `level` | String | `einstieg` \| `mittel` \| `fortgeschritten` |
-| `messtyp` | String | Bestimmt, welche Felder beim Protokollieren erscheinen |
-| `equipment[]` | String[] | Freitext mit Vorschlagsliste |
-| `unilateral` | Boolean | Wird pro Seite ausgeführt |
-| `muskelnPrimaer[]`, `muskelnSekundaer[]` | String[] | Für Filter und Auswertung |
-| `ausfuehrung[]`, `hinweise[]`, `fehler[]` | String[] | Je ein Eintrag pro Punkt |
-| `notizen` | String | Freier Infotext, mehrzeilig — eigene Anmerkungen zur Übung. Wird von der Freitextsuche erfasst |
-| `standard` | Objekt | Vorgabewerte: `saetze`, `wiederholungen`, `gewichtKg`, `dauerSek`, `pauseSek` |
-| `medienId` | String \| null | Verweis in `medien` |
-| `animation` | Objekt \| null | Strichfigur-Posen als Rückfallebene ohne Video |
-| `favorit` | 0 \| 1 | Zahl statt Boolean, weil IndexedDB Booleans nicht indiziert |
-| `erstelltAm`, `geaendertAm` | ISO-String | |
-
-Indizes auf `kategorie`, `tag`, `level`, `nameKlein`, `favorit`.
-
-## `medien`
-
-Ein Medium kommt aus einer von drei Quellen, erkennbar am Feld `quelle`:
-
-| `quelle` | Gefüllte Felder | Offline | Speicherbedarf |
-|---|---|---|---|
-| `datei` | `blob`, `poster`, `mimeType`, `groesseBytes` | ja | volle Dateigröße |
-| `url` | `url` | nein | 0 |
-| `youtube` | `url`, `videoId`, `posterUrl` | nein | 0 |
-
-`loopStartMs` und `loopEndeMs` schneiden die Schleife beim Abspielen,
-**ohne die Datei neu zu kodieren** — aus zehn Sekunden Rohmaterial werden drei
-Sekunden Anzeige, die Datei bleibt unangetastet. Gesetzt werden sie über die
-Start/Stopp-Knöpfe während der Wiedergabe.
-
-Bei `datei` und `url` steuert das Videoelement die Grenzen. Bei `youtube` tritt
-`src/youtube.js` an die Stelle des Videoelements: Es kapselt die
-IFrame-Player-Schnittstelle hinter derselben Oberfläche (`duration`,
-`currentTime`, `paused`, `play`, `pause`, `addEventListener`), sodass die
-Schnittleiste nicht unterscheiden muss, womit sie arbeitet. Fällt das Laden der
-Schnittstelle aus — etwa ohne Internet —, bleibt die Eingabe in Sekunden als
-Rückfallebene.
-
-Beim Speichern eines neuen Mediums werden alte derselben Übung gelöscht;
-beim Löschen einer Übung ebenso. Es können keine verwaisten Blobs zurückbleiben.
-
-## `workouts`
+## `zustand.wert`
 
 ```js
 {
-  id, name, tag: "A" | "B", beschreibung,
-  eintraege: [
-    { uebungId, reihenfolge, saetze, wiederholungen, gewichtKg, dauerSek, pauseSek, notiz }
-  ]
+  tag: "A" | "B" | "C",                 // zuletzt geöffnete Einheit
+  einheiten: {
+    A: [ { name, saetze, erledigt: [bool, …] }, … ],   // je Planzeile aus PLAN in app.js
+    B: [ … ],
+  },
+  plyo: [ "", … ],                       // 6 freie Namen
+  pool: [ "", … ],                       // 10 Kettlebell-Namen
+  reihenfolge: [ 3, 0, … ],              // heutige Kettlebell-Auswahl als Index in pool
 }
 ```
 
-Ein Eintrag verweist per `uebungId` auf den Katalog und darf die Vorgaben der
-Übung überschreiben — dieselbe Übung kann in verschiedenen Workouts mit
-unterschiedlichen Sätzen stehen. `workouts.mitUebungen(id)` löst die Verweise auf
-und liefert die vollständigen Übungsobjekte mit.
+Beim Laden prüft `zustandLesen()` alles gegen den Plan. Unbekannte Übungsnamen oder
+Satzzahlen außerhalb von 0–15 (bei der gesetzten Kniebeuge 1–15) fallen auf die
+Vorgabe zurück. Ändert sich der Plan im Code, bleibt der gespeicherte Zustand also
+lesbar.
 
-## `einstellungen`
+## `clips`
 
-Schlüssel/Wert-Paare. Die Trainingsansicht legt hier drei Sorten ab:
-
-| Schlüssel | Wert |
-|---|---|
-| `laufendesTraining` | `{ tag, startMs }` — die gestoppte Einheit, oder `null` |
-| `auswahl-A`, `auswahl-B` | `{ "Jump": ["box-jumps"], … }` — was heute drankommt |
-| `werte-A`, `werte-B` | `{ "Brust::cable": { saetze: [ { wiederholungen, gewichtKg, dauerSek }, … ], notiz }, … }` |
-
-`saetze` ist ein Array mit einer Zeile je Satz — der dritte Satz darf andere
-Zahlen tragen als der erste. Ältere Bestände hielten dort eine Zahl und daneben
-`wiederholungen`, `gewichtKg` und `dauerSek` für alle Sätze gemeinsam; die
-Trainingsansicht fächert das beim Laden auf, geschrieben wird nur noch die
-neue Form.
-
-Geschlüsselt wird nach `Bereich::uebungId`, nicht nach `uebungId` allein:
-Der Schlüssel stammt aus der Zeit mit drei nummerierten Nebenslots je Tag, in
-denen dieselbe Übung mit unterschiedlichen Werten stehen konnte. Er bleibt, weil
-er die Werte an den Bereich bindet und eine spätere Rückkehr zu mehreren Slots
-offen hält.
-
-`laufendesTraining` bleibt bei der Sicherung außen vor, Auswahl und Werte
-wandern mit.
-
-## `protokoll`
-
-Ein Eintrag pro Trainingseinheit mit einem Array absolvierter Sätze. Beim
-Beenden wandert jede erfasste Zeile der Trainingsansicht als eigener Satz
-hinein, mit `satzNr` in der angezeigten Reihenfolge. Zeilen ohne jede Zahl
-fallen weg; eine gewählte Übung, in der gar nichts steht, bleibt mit einem
-leeren Satz erhalten, damit sichtbar ist, dass sie drankam. Die freien Notizen
-der einzelnen Übungen werden an `notiz` des Eintrags angehängt — das Satzobjekt
-hat kein Textfeld, und `protokoll.eintragen()` würde eines verwerfen.
-`protokoll.verlauf(uebungId)` liefert alle Sätze einer Übung chronologisch —
-das ist die Datengrundlage für spätere Verlaufsgrafiken.
-
-## Schemaänderungen
-
-`DB_VERSION` in `db.js` erhöhen und in `onupgradeneeded` einen weiteren
-`if (alteVersion < N)`-Block ergänzen. Bestehende Blöcke bleiben unverändert
-stehen, damit auch alte Installationen sauber durchmigrieren.
+| Feld | Typ | Bedeutung |
+|---|---|---|
+| `schluessel` | String | Übungsname, getrimmt, Leerzeichen vereinheitlicht, klein geschrieben |
+| `name` | String | Übungsname, wie er angezeigt wurde |
+| `blob` | Blob | Die Videodatei selbst |
+| `typ` | String | MIME-Typ, z. B. `video/mp4` |
+| `groesse` | Zahl | Bytes |
+| `dateiname` | String | Name der Originaldatei |
+| `gespeichertAm` | ISO-Zeit | Zeitpunkt der Zuordnung |
 
 ## Sicherung
 
-`exportieren()` schreibt Übungen, Workouts und Protokoll als JSON — das ist das
-Format zum Zurückspielen. Daneben liefert `protokollCsv()` das Protokoll als
-CSV mit einer Zeile je Satz: Semikolon als Trenner, Komma als Dezimalzeichen
-und ein BOM voran, damit Excel und LibreOffice in deutscher Einstellung die
-Datei ohne Nachfrage und mit richtigen Umlauten öffnen. Zurücklesen lässt sich
-die CSV nicht.
-**Videos sind bewusst nicht enthalten** — base64-kodiert wären sie ein Drittel
-größer und würden jede Datei sprengen. Die Originalclips gehören auf einen
-zweiten Datenträger.
+Es gibt keinen Export (Entscheidung 28.11.2026). Der Zustand ist schnell neu
+gesetzt, die Clips werden aus den Originalen in `Clips Exercises\` neu zugeordnet.
+
+## Schemaänderungen
+
+`DB_VERSION` in `speicher.js` erhöhen und in `onupgradeneeded` neue Speicher anlegen.
+Vorhandene Speicher nie löschen, ohne die Daten vorher zu übernehmen.

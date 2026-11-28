@@ -6,7 +6,8 @@
  * die Anmeldung — dort läuft die App dann eben ohne Offline-Fähigkeit.
  */
 
-import { inAndroidApp } from "./datei.js";
+/** Läuft die Seite in der Android-App (APK)? Die APK stellt dieses Objekt bereit. */
+export const inAndroidApp = () => "FitnessAndroid" in window;
 
 export function serviceWorkerAnmelden({ beiUpdate } = {}) {
   if (!("serviceWorker" in navigator)) {

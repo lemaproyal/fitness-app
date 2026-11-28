@@ -5,14 +5,14 @@
  * liegt der gesamte Programmcode auf dem Handy. Genau das ist der Unterschied
  * zwischen einem Lesezeichen und einer installierten App.
  *
- * Die Trainingsdaten selbst liegen ohnehin lokal in IndexedDB und werden hier
+ * Auswahl, Häkchen und Clips liegen ohnehin lokal in IndexedDB und werden hier
  * nicht angefasst.
  *
  * WICHTIG: Bei jeder Änderung an den Dateien unten die VERSION hochzählen.
  * Sonst behalten bereits installierte Geräte den alten Stand.
  */
 
-const VERSION = "v17";
+const VERSION = "v18";
 const CACHE = `fitness-${VERSION}`;
 
 // Alles, was die App zum Starten braucht. Relative Pfade, damit es auch in einem
@@ -20,21 +20,10 @@ const CACHE = `fitness-${VERSION}`;
 const SCHALE = [
   "./",
   "./index.html",
-  "./verwaltung.html",
-  "./training.html",
-  "./verlauf.html",
   "./manifest.webmanifest",
-  "./src/db.js",
-  "./src/stammdaten.js",
-  "./src/video.js",
-  "./src/schnitt.js",
-  "./src/youtube.js",
-  "./src/verwaltung.js",
-  "./src/training.js",
-  "./src/verlauf.js",
-  "./src/start.js",
-  "./src/pwa.js",
-  "./src/datei.js",
+  "./src/app.js",
+  "./src/speicher.js",
+  "./src/dienst.js",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./icons/icon-maskierbar-512.png",

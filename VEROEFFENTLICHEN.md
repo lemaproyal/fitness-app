@@ -22,9 +22,6 @@ danach nur noch für Aktualisierungen gebraucht.
 
 ```
 index.html
-training.html
-verlauf.html
-verwaltung.html
 manifest.webmanifest
 sw.js
 .nojekyll
@@ -35,11 +32,11 @@ icons/        (alle .png-Dateien)
 Genau diese Liste stellt `node werkzeuge/paket-bauen.js` im Ordner
 `veroeffentlichen/` zusammen — von Hand zusammensuchen muss man sie nicht.
 
-**Nicht** nötig: `server.js`, `Fitness starten.bat`, `werkzeuge/`, `demo/`,
-`data/`, `.claude/`. Die stören nicht, gehören aber nicht zur App.
+**Nicht** nötig: `server.js`, `Fitness starten.bat`, `werkzeuge/`, `.claude/`. Die stören nicht, gehören aber nicht zur App.
 
-Deine Übungen, Notizen und Videolinks werden **nicht** hochgeladen — die liegen
-in der Datenbank des Browsers, also auf dem jeweiligen Gerät.
+Deine Auswahl, Häkchen und Clips werden **nicht** hochgeladen — die liegen in
+der Datenbank der App, also auf dem jeweiligen Gerät. Stand 28.11.2026 (Fit mit 90, `v18`):
+Seit dem Umstieg auf Git wird `main` gepusht statt im Browser hochgeladen.
 
 ## Einmalige Einrichtung
 
@@ -63,8 +60,7 @@ in der Datenbank des Browsers, also auf dem jeweiligen Gerät.
 4. Einmal die App öffnen, solange noch Internet da ist — dann legt der Service
    Worker alles ab. Danach läuft sie ohne Netz.
 
-Ausnahme: **YouTube-Videos brauchen weiterhin Internet.** Die Übungstexte,
-Notizen und alles andere funktionieren offline.
+Die Clips liegen als Datei in der App und laufen ebenfalls offline.
 
 ## Aktualisieren
 
@@ -80,13 +76,8 @@ Notizen und alles andere funktionieren offline.
 
 ## Daten zwischen Geräten
 
-Die Datenbank liegt pro Browser getrennt. Was du am Rechner anlegst, erscheint
-nicht automatisch am Handy.
-
-Übertragen geht über **⋯ → Exportieren** am einen Gerät und **Importieren** am
-anderen. Der Export enthält Übungen, Workouts und Protokoll als JSON — bei
-YouTube-Links also alles, was zählt. Nur selbst hochgeladene Videodateien sind
-nicht enthalten, die müssten separat gesichert werden.
+Die Datenbank liegt pro Gerät und Adresse getrennt. Fit mit 90 hat bewusst keinen
+Export (28.11.2026). Clips werden auf jedem Gerät aus den Originaldateien zugeordnet.
 
 ## Vor dem Hochladen prüfen
 

@@ -14,7 +14,7 @@ const path = require("node:path");
 const WURZEL = path.join(__dirname, "..");
 const ZIEL = path.join(WURZEL, "veroeffentlichen");
 
-const EINZELDATEIEN = ["index.html", "verwaltung.html", "training.html", "verlauf.html",
+const EINZELDATEIEN = ["index.html",
                        "manifest.webmanifest", "sw.js", ".nojekyll"];
 const ORDNER = [
   { name: "src", endung: ".js" },
