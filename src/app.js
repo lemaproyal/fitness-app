@@ -94,13 +94,16 @@ function element(tag, klasse, text) {
 /**
  * Knopf, der den Clip zu einer Übung zeigt oder zuordnet. `name` liefert den
  * aktuellen Übungsnamen — er kann sich ändern, wenn eine andere Übung gewählt wird.
+ * `namenSetzen` gibt es nur bei freien Namensfeldern (Plyo, Kettlebell): Ist das
+ * Feld leer, schlägt die App den Dateinamen des gewählten Clips als Namen vor.
  */
-function clipKnopf(name) {
+function clipKnopf(name, namenSetzen = null) {
   const knopf = element("button", "clip");
   knopf.type = "button";
   knopf.dataset.clip = "";
   knopf.clipName = name;
-  knopf.addEventListener("click", () => clipOeffnen(knopf.clipName()));
+  knopf.namenSetzen = namenSetzen;
+  knopf.addEventListener("click", () => clipOeffnen(knopf.clipName(), knopf.namenSetzen));
   clipKnopfZeichnen(knopf);
   return knopf;
 }
@@ -111,8 +114,13 @@ function clipKnopfZeichnen(knopf) {
   knopf.textContent = da ? "▶ Clip" : "+ Clip";
   knopf.classList.toggle("da", da);
   knopf.classList.toggle("leer", !da);
-  knopf.setAttribute("aria-label", da ? `Clip ansehen: ${name}` : `Clip zuordnen: ${name || "Übung ohne Namen"}`);
+  knopf.setAttribute("aria-label", da ? `Clip ansehen: ${name}`
+    : name ? `Clip zuordnen: ${name}` : "Clip ansehen und seinen Namen übernehmen");
 }
+
+/** „Poly Twin Hop.mp4“ → „Poly Twin Hop“: Endung weg, Leerzeichen vereinheitlicht. */
+const nameAusDatei = dateiname => String(dateiname ?? "")
+  .replace(/\.[^.]+$/, "").replace(/\s+/g, " ").trim().slice(0, 80);
 
 const alleClipKnoepfeZeichnen = () =>
   document.querySelectorAll("button[data-clip]").forEach(clipKnopfZeichnen);
@@ -222,7 +230,13 @@ function namensFelder(behaelter, namen, praefix, beiAenderung) {
     feld.maxLength = 80;
     feld.placeholder = "Übungsname";
     feld.value = name;
-    const knopf = clipKnopf(() => namen[i]);
+    const knopf = clipKnopf(() => namen[i], neuerName => {
+      namen[i] = neuerName;
+      feld.value = neuerName;
+      clipKnopfZeichnen(knopf);
+      beiAenderung?.();
+      sichern();
+    });
     feld.addEventListener("change", () => {
       namen[i] = feld.value.trim();
       feld.value = namen[i];
@@ -259,7 +273,11 @@ function kettlebellZeichnen() {
       $("c-wahl").focus();
       sichern();
     });
-    zeile.append(element("span", "", nameBei(i)), clipKnopf(() => stand.pool[i]), weg);
+    zeile.append(element("span", "", nameBei(i)), clipKnopf(() => stand.pool[i], neuerName => {
+      stand.pool[i] = neuerName;
+      allesZeichnen(); // Pool-Felder und Liste zeigen den neuen Namen
+      sichern();
+    }), weg);
     punkt.append(zeile);
     return punkt;
   }));
@@ -284,7 +302,9 @@ function allesZeichnen() {
 
 // --------------------------------------------------------------- Clips
 
-let offenerClip = null;     // Name der Übung im Clip-Fenster
+let offenerClip = "";       // Name der Übung im Clip-Fenster ("" = freies Feld noch ohne Namen)
+let namensZiel = null;      // bei freien Feldern: übernimmt den Namen ins Feld
+let vorschauDatei = null;   // gewählte, noch nicht gespeicherte Datei
 let clipAdresse = null;     // Blob-URL des laufenden Clips
 
 function clipAnzeigeLeeren() {
@@ -293,37 +313,57 @@ function clipAnzeigeLeeren() {
   if (clipAdresse) { URL.revokeObjectURL(clipAdresse); clipAdresse = null; }
 }
 
-async function clipFensterFuellen() {
-  clipAnzeigeLeeren();
-  const eintrag = await clips.holen(offenerClip);
-  $("clipTitel").textContent = offenerClip;
-  $("clipEntfernen").hidden = !eintrag;
-  $("clipWaehlen").textContent = eintrag ? "Anderen Clip wählen" : "Clip wählen";
-
-  if (!eintrag) {
-    $("clipAnzeige").replaceChildren(element("div", "kein-clip",
-      "Noch kein Clip. Wähle eine Videodatei vom Gerät — sie wird in die App kopiert und läuft danach auch ohne Internet."));
-    $("clipInfo").textContent = "";
-    return;
-  }
-
+function videoZeigen(blob) {
   const video = element("video");
   video.muted = true;
   video.loop = true;
   video.playsInline = true;
   video.controls = true;
   video.autoplay = true;
-  clipAdresse = URL.createObjectURL(eintrag.blob);
+  clipAdresse = URL.createObjectURL(blob);
   video.src = clipAdresse;
   $("clipAnzeige").replaceChildren(video);
   video.play().catch(() => { /* Autoplay verweigert — Wiedergabe per Steuerleiste */ });
+}
+
+/**
+ * Drei Zustände: eine gewählte Datei zur Ansicht (noch nicht gespeichert), ein
+ * gespeicherter Clip, oder noch gar keiner.
+ */
+async function clipFensterFuellen() {
+  clipAnzeigeLeeren();
+  const eintrag = !vorschauDatei && offenerClip ? await clips.holen(offenerClip) : null;
+  $("clipTitel").textContent = offenerClip || "Clip ansehen und benennen";
+  $("clipEntfernen").hidden = !eintrag;
+  $("clipUebernehmen").hidden = !vorschauDatei;
+  $("clipBenennen").hidden = !(vorschauDatei && namensZiel);
+  $("clipWaehlen").textContent = vorschauDatei || eintrag ? "Anderen Clip wählen" : "Clip wählen";
+  $("clipWaehlen").classList.toggle("aktion", !vorschauDatei);
+
+  if (vorschauDatei) {
+    videoZeigen(vorschauDatei);
+    $("clipInfo").textContent = [vorschauDatei.name, groesseText(vorschauDatei.size),
+      "noch nicht gespeichert"].filter(Boolean).join(" · ");
+    return;
+  }
+  if (!eintrag) {
+    $("clipAnzeige").replaceChildren(element("div", "kein-clip", namensZiel && !offenerClip
+      ? "Wähle eine Videodatei vom Gerät. Du siehst sie hier zuerst an, ihr Dateiname wird als Übungsname vorgeschlagen."
+      : "Noch kein Clip. Wähle eine Videodatei vom Gerät — Du siehst sie hier zuerst an und übernimmst sie dann."));
+    $("clipInfo").textContent = "";
+    return;
+  }
+  videoZeigen(eintrag.blob);
   $("clipInfo").textContent = [eintrag.dateiname, groesseText(eintrag.groesse), "auf dem Gerät"]
     .filter(Boolean).join(" · ");
 }
 
-async function clipOeffnen(name) {
-  if (!name?.trim()) return melden("Erst einen Übungsnamen eintragen.");
-  offenerClip = name.trim();
+async function clipOeffnen(name, setzen = null) {
+  const sauber = name?.trim() ?? "";
+  if (!sauber && !setzen) return melden("Erst einen Übungsnamen eintragen.");
+  offenerClip = sauber;
+  namensZiel = setzen;
+  vorschauDatei = null;
   $("clipFenster").showModal();
   await clipFensterFuellen();
 }
@@ -331,18 +371,32 @@ async function clipOeffnen(name) {
 function clipSchliessen() {
   clipAnzeigeLeeren();
   if ($("clipFenster").open) $("clipFenster").close();
-  offenerClip = null;
+  offenerClip = "";
+  namensZiel = null;
+  vorschauDatei = null;
 }
 
-async function clipUebernehmen(datei) {
-  if (!datei || !offenerClip) return;
-  if (datei.type && !datei.type.startsWith("video/")) {
-    return melden("Das ist keine Videodatei.");
-  }
+/** Gewählte Datei erst zeigen — gespeichert wird sie erst mit „Übernehmen“. */
+async function clipAnsehen(datei) {
+  if (!datei) return;
+  if (datei.type && !datei.type.startsWith("video/")) return melden("Das ist keine Videodatei.");
+  vorschauDatei = datei;
+  // Ein freies Feld bekommt den Dateinamen als Vorschlag, ein vorhandener Name bleibt stehen.
+  if (namensZiel) $("clipName").value = offenerClip || nameAusDatei(datei.name);
+  await clipFensterFuellen();
+}
+
+async function clipUebernehmen() {
+  if (!vorschauDatei) return;
+  const name = namensZiel ? $("clipName").value.replace(/\s+/g, " ").trim() : offenerClip;
+  if (!name) return melden("Bitte einen Namen eintragen.");
   melden("Clip wird gespeichert …");
   try {
-    await clips.speichern(offenerClip, datei);
+    await clips.speichern(name, vorschauDatei);
     vorhandeneClips = await clips.schluessel();
+    if (namensZiel && name !== offenerClip) namensZiel(name);
+    offenerClip = name;
+    vorschauDatei = null;
     alleClipKnoepfeZeichnen();
     await clipFensterFuellen();
     melden("Clip gespeichert — läuft jetzt auch offline.");
@@ -412,7 +466,11 @@ $("clipEntfernen").addEventListener("click", clipEntfernen);
 $("clipDatei").addEventListener("change", ev => {
   const datei = ev.target.files[0];
   ev.target.value = ""; // sonst löst dieselbe Datei beim zweiten Mal kein change aus
-  clipUebernehmen(datei);
+  clipAnsehen(datei);
+});
+$("clipUebernehmen").addEventListener("click", clipUebernehmen);
+$("clipName").addEventListener("keydown", ev => {
+  if (ev.key === "Enter") { ev.preventDefault(); clipUebernehmen(); }
 });
 
 serviceWorkerAnmelden({

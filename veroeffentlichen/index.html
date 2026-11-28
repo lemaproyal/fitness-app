@@ -112,6 +112,8 @@
     background: var(--hintergrund); color: var(--leise); display: grid; place-items: center;
     text-align: center; padding: 16px; aspect-ratio: 16 / 9;
   }
+  .benennen { display: block; margin-top: 10px; }
+  .benennen span { display: block; color: var(--leise); font-size: 13px; margin-bottom: 3px; }
   .dlg-fuss { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
   .dlg-fuss .hilfe { flex: 1 1 100%; font-size: 13px; }
   .meldung {
@@ -218,7 +220,12 @@
   </div>
   <div class="dlg-koerper">
     <div id="clipAnzeige"></div>
+    <label class="benennen" id="clipBenennen" hidden>
+      <span>Name der Übung (aus dem Dateinamen, änderbar)</span>
+      <input type="text" id="clipName" maxlength="80" autocomplete="off">
+    </label>
     <div class="dlg-fuss">
+      <button type="button" class="aktion" id="clipUebernehmen" hidden>Übernehmen</button>
       <button type="button" class="aktion" id="clipWaehlen">Clip wählen</button>
       <button type="button" id="clipEntfernen" hidden>Entfernen</button>
       <p class="hilfe" id="clipInfo"></p>

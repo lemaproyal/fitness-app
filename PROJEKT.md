@@ -1,6 +1,6 @@
 # Fit mit 90 — Projektübersicht
 
-Alles Wesentliche aus der Entwicklung an einer Stelle. Stand: 28.11.2026, Service-Worker-Version `v18`.
+Alles Wesentliche aus der Entwicklung an einer Stelle. Stand: 28.11.2026, Service-Worker-Version `v19`.
 
 - **App:** https://lemaproyal.github.io/fitness-app/
 - **Code bei GitHub:** https://github.com/lemaproyal/fitness-app
@@ -50,9 +50,14 @@ und keinen neuen erfinden.
 Jede Übung hat einen Knopf **„+ Clip“**. Liegt ein Clip vor, zeigt er **„▶ Clip“**.
 Ein Tipp darauf öffnet ein Fenster:
 
-- **Clip wählen** öffnet die Dateiauswahl des Geräts. Die Videodatei wird **in die
-  Datenbank der App kopiert** und läuft danach ohne Internet: stumm, in Schleife,
-  mit Steuerleiste.
+- **Clip wählen** öffnet die Dateiauswahl des Geräts. Die gewählte Datei läuft zuerst
+  nur **zur Ansicht**, mit Dateiname und Größe, und ist noch nicht gespeichert.
+  Erst **Übernehmen** kopiert sie **in die Datenbank der App**. Danach läuft sie ohne
+  Internet: stumm, in Schleife, mit Steuerleiste.
+- Bei den **freien Feldern** (Plyo, Kettlebell) geht „+ Clip“ auch bei leerem Feld.
+  Die App schlägt dann den Dateinamen ohne Endung als Übungsnamen vor („Poly Twin
+  Hop.mp4“ → „Poly Twin Hop“). Der Vorschlag lässt sich ändern und wird mit
+  „Übernehmen“ ins Feld geschrieben. So lässt sich erst schauen und dann benennen (seit `v19`).
 - **Anderen Clip wählen** ersetzt ihn, **Entfernen** löscht ihn aus der App.
   Die Originaldatei auf dem Gerät bleibt dabei liegen.
 - Clips hängen am **Übungsnamen**. Groß- und Kleinschreibung spielt keine Rolle.
