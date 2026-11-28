@@ -14,7 +14,7 @@ Stufe 2 seit 28.11.2026, 23:30 Uhr. Bearbeitungsbeginn 23:29 Uhr (Berlin). Basis
 - [x] Station. GitHub abgefragt und isolierten Worktree angelegt. Vorher am Stand `046f0a9` im Code geprüft. `index.html` hat nur einen Einzelpicker, `src/app.js` erwartet eine Datei je Übung und speichert erst über „Übernehmen“. Kein PC-Abgleich. Die alte Android-Emulatorprüfung und Pages-Warteschleife referenzieren inzwischen entfernte Seiten.
 - [x] Montage. Android-Tests aktualisiert, PC-Bereitstellung und Android-Brücke gebaut, Import und Zuordnung ergänzt. Veröffentlichungspaket v20 lokal erstellt.
 - [x] Lokale Qualitätskontrolle. [Prüfskript](beweise/clip-ordner-pruefen.cjs) mit echtem HTTPS und Chrome bei 412 px bestanden. Android-Brücke dabei simuliert. [Ansicht nach dem Import](beweise/clip-ordner-mobil.png).
-- [x] Lokaler Versand. Eine unabhängige Reviewrunde mit gezielter Nachprüfung. Ein APK-Build und die Ausführung des Android-Emulatortests stehen noch aus.
+- [x] Versand. Eine unabhängige Reviewrunde mit gezielter Nachprüfung. Android-Testlauf nach ausdrücklicher Freigabe auf dem Arbeitsbranch bestanden.
 
 ## Nachher-Belege
 
@@ -33,6 +33,10 @@ Eine Runde durch einen unabhängigen Prüfer mit frischem Kontext. Erster Prüfd
 
 ## Übergabe
 
-Arbeitsbranch für den vollständigen Android-Build und Emulatortest bereithalten. Veröffentlichung nach Freigabe und bestandenem Android-Test.
+### Android-Build und Emulatortest
+
+Der [GitHub-Testlauf](https://github.com/lemaproyal/fitness-app/actions/runs/46198572278) vom 28.11.2026 für Commit `d18394c` bestand den Test-APK-Bau, den Android-Emulatortest und die Prüfung der signierten APK. Der erste PC-Clip wurde vollständig einschließlich des letzten Abschnitts übertragen. Nach dem Zurückkehren in die App erschien ein neuer Clip automatisch. Der Lauf enthält das Artefakt `test-ergebnis`. Der Test nutzte eine PC-HTTPS-Quelle über adb reverse. Der Zugriff aus Hapes Heimnetz und der Windows-Autostart wurden dabei nicht bedient.
+
+Der Code liegt auf dem Testbranch. Die Veröffentlichung der APK ist eine separate Freigabe.
 
 Tokenverbrauch: Nicht gemessen.
