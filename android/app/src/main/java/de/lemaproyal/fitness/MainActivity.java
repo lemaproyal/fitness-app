@@ -79,6 +79,7 @@ public class MainActivity extends Activity {
         webView.setWebViewClient(new SeitenSteuerung());
         webView.setWebChromeClient(new BrowserFunktionen());
         DateiBruecke.anmelden(webView, this);
+        ClipOrdnerBruecke.anmelden(webView);
         setContentView(webView);
 
         if (zustand == null || webView.restoreState(zustand) == null) {

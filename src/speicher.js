@@ -71,7 +71,12 @@ export const clips = {
   holen(name) {
     return transaktion("clips", "readonly", s => anfrage(s.get(clipSchluessel(name))));
   },
-  speichern(name, datei) {
+  async ordnerStand() {
+    const eintraege = await transaktion("clips", "readonly", s => anfrage(s.getAll()));
+    return new Map(eintraege.map(({ schluessel, name, ordnerId, dateiname }) =>
+      [schluessel, { name, ordnerId, dateiname }]));
+  },
+  speichern(name, datei, ordnerId = null) {
     const datensatz = {
       schluessel: clipSchluessel(name),
       name: String(name).trim(),
@@ -81,7 +86,14 @@ export const clips = {
       dateiname: datei.name ?? "",
       gespeichertAm: new Date().toISOString(),
     };
-    return transaktion("clips", "readwrite", s => anfrage(s.put(datensatz)));
+    if (!ordnerId) return transaktion("clips", "readwrite", s => anfrage(s.put(datensatz)));
+    datensatz.ordnerId = ordnerId;
+    return transaktion("clips", "readwrite", async s => {
+      const alt = await anfrage(s.get(datensatz.schluessel));
+      // Ein manuell zugewiesener Clip hat Vorrang, auch während eines Downloads.
+      if (alt && (!alt.ordnerId || alt.ordnerId === ordnerId)) return null;
+      return anfrage(s.put(datensatz));
+    });
   },
   loeschen(name) {
     return transaktion("clips", "readwrite", s => anfrage(s.delete(clipSchluessel(name))));

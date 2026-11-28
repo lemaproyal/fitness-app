@@ -1,6 +1,6 @@
 # Datenmodell — Fit mit 90
 
-Stand 28.11.2026 (`v18`). Alle Daten liegen in IndexedDB unter dem Namen **`fitmit90`**,
+Stand 28.11.2026 (`v20`). Alle Trainingsdaten und Clips liegen in IndexedDB unter dem Namen **`fitmit90`**,
 ausschließlich auf dem Gerät. Nichts wird an einen Server gesendet. Code: [src/speicher.js](src/speicher.js).
 
 Die Datenbank `fitness` der alten App (bis `v17`) wird nicht mehr gelesen. Ihre
@@ -44,11 +44,16 @@ lesbar.
 | `groesse` | Zahl | Bytes |
 | `dateiname` | String | Name der Originaldatei |
 | `gespeichertAm` | ISO-Zeit | Zeitpunkt der Zuordnung |
+| `ordnerId` | String, optional | Version der aus dem PC-Ordner importierten Datei. Bei einer manuellen Zuordnung fehlt das Feld. |
+
+Die Android-App speichert ihre PC-Verbindungsdaten separat im lokalen Speicher der
+WebView. Der PC liefert die Clip-Daten direkt über die gekoppelte HTTPS-Verbindung.
 
 ## Sicherung
 
 Es gibt keinen Export (Entscheidung 28.11.2026). Der Zustand ist schnell neu
-gesetzt, die Clips werden aus den Originalen in `Clips Exercises\` neu zugeordnet.
+gesetzt. Die Clips lassen sich aus den Originalen in `Clips Exercises\` erneut
+automatisch importieren oder manuell zuordnen.
 
 ## Schemaänderungen
 

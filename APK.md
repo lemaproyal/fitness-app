@@ -54,21 +54,21 @@ installieren.
    Browser Apps installieren darf → **Zulassen**. Danach **Installieren**.
    Google Play Protect warnt möglicherweise vor einer unbekannten App → **Trotzdem
    installieren**. Die App stammt von dir selbst.
-4. App öffnen. Sie zeigt Fit mit 90. Clips über „+ Clip“ aus den Originaldateien zuordnen.
+4. App öffnen. Einzelclips über „+ Clip“ zuordnen oder den
+   [automatischen Import vom PC](PROJEKT.md#automatischer-import-vom-pc-im-heimnetz) einrichten.
 
 ## Sichern
 
-Fit mit 90 hat keinen Export (28.11.2026). Gegen Verlust schützen die Originalclips
-auf PC und Handy. Die alte Exportfunktion der APK-Brücke (`DateiBruecke.java`) bleibt
+Fit mit 90 hat keinen Export (28.11.2026). Als Sicherung dienen die Originalclips
+im PC-Ordner. Die alte Exportfunktion der APK-Brücke (`DateiBruecke.java`) bleibt
 in der Hülle, wird von der neuen Seite aber nicht genutzt.
 
 ## Für Entwickler
 
 - Gebaut und geprüft wird von `.github/workflows/apk.yml`: Test-APK bauen, im
   Android-Emulator prüfen (`android/test/emulator-test.sh`, Screenshots unter
-  **Artifacts → test-ergebnis**), dann die signierte APK bauen. Achtung (28.11.2026):
-  Der Emulatortest prüft noch Seiten der alten App und muss vor der nächsten Änderung
-  an `android/` auf Fit mit 90 umgestellt werden.
+  **Artifacts → test-ergebnis**), dann die signierte APK bauen. Der Test prüft mit
+  Fit mit 90 die Clip-Auswahl und den PC-Import über eine lokale HTTPS-Testquelle.
 - Der Lauf vergleicht den Schlüssel mit `android/signatur-fingerabdruck.txt`. So
   fällt ein falsch hinterlegtes Secret auf, bevor eine unpassende APK erscheint.
 - Die Versionsnummer ist die Zahl der Commits und steigt deshalb immer. Die Historie

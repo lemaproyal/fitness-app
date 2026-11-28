@@ -11,7 +11,7 @@ set -euo pipefail
 
 ADRESSE="https://lemaproyal.github.io/fitness-app/"
 WARTEZEIT_S=900
-DATEIEN=(sw.js index.html verwaltung.html training.html verlauf.html src/*.js)
+DATEIEN=(sw.js index.html manifest.webmanifest src/*.js)
 
 abweichend() {
   local datei

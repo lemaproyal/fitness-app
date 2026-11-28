@@ -4,12 +4,7 @@
 #
 #   bash android/test/emulator-test.sh <app-debug.apk> <ausgabeordner>
 #
-# Kernfrage: Überleben die Trainingsdaten, wenn Chrome seine Daten löscht?
-#
-# Die App lädt zunächst die Live-Seite von GitHub Pages. Der echte Export-Knopf
-# des aktuellen Branches wird zusätzlich über den lokalen Entwicklungsserver
-# und adb reverse in derselben Debug-WebView geprüft. Auf main muss auch der
-# neue Web-Code auf GitHub Pages live sein (WEBCODE_PFLICHT=true).
+# Prüft die aktuelle App, Clip-Speicherung, Neustart und Offline-Start.
 
 set -euo pipefail
 
@@ -17,8 +12,6 @@ APK="$1"
 AUS="$2"
 PAKET="de.lemaproyal.fitness.test"   # Debug-APK, siehe applicationIdSuffix in app/build.gradle
 CDP="node $(dirname "$0")/cdp.mjs"
-MARKER_ID="emulator-test"
-MARKER_NAME="Emulator-Test Übung"
 # Das Demo-Video der YouTube-Schnittstelle – öffentlich und einbettbar.
 YOUTUBE_ID="M7lc1UVf-VE"
 YOUTUBE_HERKUNFT="https://www.youtube-nocookie.com"
@@ -33,8 +26,6 @@ APP_PID=""
 # der begrenzte Logcat-Puffer hätte sie nach zwei Minuten sonst verdrängt.
 adb logcat -v time -s ActivityManager:I > "$AUS/activity-manager.txt" 2>&1 &
 logcat_pid=$!
-
-WEBCODE_PFLICHT="${WEBCODE_PFLICHT:-false}"
 
 schritt() { echo; echo "== $*" | tee -a "$PROTOKOLL"; }
 notiz()   { echo "$*" | tee -a "$PROTOKOLL"; }
@@ -57,6 +48,7 @@ fehler()  {
 logcat_sichern() {
   local code=$?
   if [ -n "${server_pid:-}" ]; then kill "$server_pid" 2>/dev/null || true; fi
+  if [ -n "${clip_server_pid:-}" ]; then kill "$clip_server_pid" 2>/dev/null || true; fi
   kill "$logcat_pid" 2>/dev/null || true
   if [ "$code" -ne 0 ]; then
     adb logcat -d -b crash > "$AUS/logcat-abstuerze.txt" 2>&1 || true
@@ -92,19 +84,6 @@ devtools_verbinden() {
 app_seite_fertig() {
   [ "$(js "return location.pathname.endsWith('/$1') && document.readyState === 'complete'
              && !!document.querySelector('script[type=module][src]')" 2>/dev/null || true)" = "true" ]
-}
-
-# Wartet, bis die Seite mit diesem Dateinamen fertig geladen ist – nicht die vorige.
-seite_abwarten() {
-  local datei="$1"
-  for _ in $(seq 1 60); do
-    if app_seite_fertig "$datei"; then
-      return 0
-    fi
-    sleep 2
-  done
-  notiz "Offene Seiten der App: $(curl -s http://localhost:9222/json | grep -o '"url": *"[^"]*"' | tr '\n' ' ')"
-  fehler "Seite $datei lädt nicht"
 }
 
 # Wie ein Tipp aufs App-Symbol. Läuft die App schon, kommt sie so nach vorn,
@@ -182,20 +161,6 @@ tippen_auf() {
   adb shell input tap $(( (x1 + x2) / 2 )) $(( (y1 + y2) / 2 ))
 }
 
-neuer_webcode_live() {
-  [ "$(js "try { return (await (await fetch('src/datei.js', { cache: 'no-store' })).text()).includes('dateiAusgeben') } catch { return false }")" = "true" ]
-}
-
-sicherung_datei() {
-  adb shell ls -1 /sdcard/Download/ | tr -d '\r' \
-    | grep -E '^fitness-sicherung-.*\.json$' | head -1 || true
-}
-
-uebersprungen() {
-  [ "$WEBCODE_PFLICHT" = "true" ] && fehler "$1 – neuer Web-Code ist nicht live, obwohl er es sein müsste"
-  notiz "übersprungen: $1 – Live-Seite noch ohne neuen Web-Code"
-}
-
 # Ein frisch gestarteter Emulator ist manchmal noch offline. Scheitert danach noch
 # die Namensauflösung, fängt startseite_abwarten das über die Offline-Seite ab.
 internet_abwarten() {
@@ -221,20 +186,25 @@ sleep 3
 notiz "Adresse: $(js 'return location.href')"
 notiz "Titel:   $(js 'return document.title')"
 bild "1-start"
-if neuer_webcode_live; then
-  erwarte "Installationshinweis in der APK ausgeblendet" \
-    "$(js "return document.getElementById('installHinweis').hidden")" "true"
-else
-  uebersprungen "Installationshinweis"
-fi
+erwarte "Fit mit 90 geladen" "$(js 'return !!document.getElementById("clipWaehlen") && document.querySelectorAll("[data-tag]").length === 3')" "true"
 
 schritt "2. Datei-Brücke auf der eigenen Adresse vorhanden"
 erwarte "window.FitnessAndroid vorhanden" "$(js 'return typeof window.FitnessAndroid')" '"object"'
 
-schritt "3. Übung als Markierung speichern"
-erwarte "Übung gespeichert" "$(js "const db = await import(new URL('src/db.js', location.href).href);
-    await db.uebungen.speichern({ id: '$MARKER_ID', name: '$MARKER_NAME' });
-    return (await db.uebungen.nachId('$MARKER_ID')).name")" "\"$MARKER_NAME\""
+schritt "3. Clip mit der App speichern"
+# Zum Betätigen der Video-Vorschau genügt eine kleine Testdatei. Die echte
+# Android-Dateiauswahl wird unten zusätzlich geöffnet.
+erwarte "Clip übernommen" "$(js 'const knopf = document.querySelector("#uebungen [data-clip]");
+    knopf.click();
+    const auswahl = new DataTransfer();
+    auswahl.items.add(new File([new Uint8Array([1, 2, 3])], "fitness-emulator-test.mp4", {type: "video/mp4"}));
+    const feld = document.getElementById("clipDatei");
+    feld.files = auswahl.files;
+    feld.dispatchEvent(new Event("change"));
+    document.getElementById("clipUebernehmen").click();
+    for (let i = 0; i < 50 && !knopf.classList.contains("da"); i++) await new Promise(r => setTimeout(r, 100));
+    document.getElementById("clipZu").click();
+    return knopf.classList.contains("da")')" "true"
 
 schritt "4. Export über die Brücke: Datei im Download-Ordner, Antwort an die Seite"
 antwort=$(js "const b = window.FitnessAndroid;
@@ -265,9 +235,8 @@ erwarte "Brücke im YouTube-iframe nicht sichtbar" \
   "$(js 'return typeof window.FitnessAndroid' "$YOUTUBE_HERKUNFT")" '"undefined"'
 
 schritt "7. Dateiauswahl für den Import"
-js "location.href = new URL('verwaltung.html', location.href).href; return true" > /dev/null || fehler "Wechsel zur Verwaltung gescheitert"
-seite_abwarten "verwaltung.html"
-js "document.getElementById('fImport').click(); return true" > /dev/null || fehler "Import-Feld nicht gefunden"
+js 'document.querySelector("#uebungen [data-clip]").click();
+    document.getElementById("clipWaehlen").click(); return true' > /dev/null || fehler "Clip-Auswahl nicht gefunden"
 sleep 4
 bild "4-dateiauswahl"
 oben=$(adb shell dumpsys activity activities | grep -m1 "topResumedActivity\|mResumedActivity" | tr -d '\r' || true)
@@ -275,63 +244,7 @@ notiz "Vorderste Ansicht: $oben"
 echo "$oben" | grep -qi "documentsui" || fehler "Dateiauswahl hat sich nicht geöffnet"
 adb shell input keyevent KEYCODE_BACK
 sleep 2
-
-schritt "8. Echter Export-Knopf des Branch-Web-Codes in der APK"
-if neuer_webcode_live; then
-  js "document.getElementById('btnExport').click(); return true" > /dev/null \
-    || fehler "Export-Knopf der Live-Seite ließ sich nicht antippen"
-  sleep 3
-  meldung=$(js "return document.getElementById('meldung').textContent" || true)
-  echo "$meldung" | grep -q "in „Downloads“ gespeichert" \
-    || fehler "Live-Seite meldet keinen Export-Erfolg: $meldung"
-  live_datei=$(sicherung_datei)
-  [ -n "$live_datei" ] || fehler "Live-Seite hat keine Sicherung angelegt"
-  adb exec-out cat "/sdcard/Download/$live_datei" | grep -q "$MARKER_ID" \
-    || fehler "Live-Seite hat die Test-Übung nicht exportiert"
-  notiz "OK: Live-Seite exportiert die Test-Übung über die APK-Brücke"
-  adb shell rm -f "/sdcard/Download/$live_datei" > /dev/null
-else
-  uebersprungen "Export-Knopf der Live-Seite"
-fi
-node server.js > "$AUS/server.log" 2>&1 &
-server_pid=$!
-for _ in $(seq 1 20); do
-  curl -fsS http://localhost:5173/verwaltung.html > /dev/null 2>&1 && break
-  sleep 1
-done
-curl -fsS http://localhost:5173/verwaltung.html > /dev/null || fehler "Branch-Web-Code lokal nicht erreichbar"
-adb reverse tcp:5173 tcp:5173 > /dev/null || fehler "adb reverse gescheitert"
-js "location.href = 'http://localhost:5173/verwaltung.html'; return true" > /dev/null \
-  || fehler "Wechsel zum Branch-Web-Code gescheitert"
-export CDP_SEITE="http://localhost:5173/"
-seite_abwarten "verwaltung.html"
-erwarte "Datei-Brücke auch auf Debug-Testadresse vorhanden" \
-  "$(js 'return typeof window.FitnessAndroid')" '"object"'
-erwarte "aktueller Branch-Web-Code geladen" "$(js 'return !!document.getElementById("btnExport")')" "true"
-js "const db = await import(new URL('src/db.js', location.href).href);
-    await db.uebungen.speichern({ id: '$MARKER_ID', name: '$MARKER_NAME' });
-    document.getElementById('btnExport').click(); return true" > /dev/null \
-  || fehler "Export-Knopf ließ sich nicht antippen"
-dateiname=""
-for _ in $(seq 1 15); do
-  dateiname=$(sicherung_datei)
-  [ -n "$dateiname" ] && break
-  sleep 1
-done
-[ -n "$dateiname" ] || fehler "Sicherung fehlt im Download-Ordner"
-adb exec-out cat "/sdcard/Download/$dateiname" > "$AUS/sicherung-aus-apk.json" \
-  || fehler "Sicherung lässt sich nicht lesen"
-node -e "const s=JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8')); if (s.format !== 'fitness-app-sicherung' ||
-  !s.uebungen.some(u => u.id === '$MARKER_ID' && u.name === '$MARKER_NAME')) process.exit(1)" \
-  "$AUS/sicherung-aus-apk.json" || fehler "Export enthält die Test-Übung nicht"
-meldung=$(js "return document.getElementById('meldung').textContent" || true)
-echo "$meldung" | grep -q "in „Downloads“ gespeichert" || fehler "Export-Knopf meldet keinen Erfolg: $meldung"
-notiz "OK: Export-Knopf speichert $dateiname mit Test-Übung; Meldung: $meldung"
-bild "5-export-knopf"
-js "location.href = 'https://lemaproyal.github.io/fitness-app/verwaltung.html'; return true" > /dev/null \
-  || fehler "Rückkehr zur Live-Seite gescheitert"
-unset CDP_SEITE
-seite_abwarten "verwaltung.html"
+js 'document.getElementById("clipZu").click(); return true' > /dev/null
 
 schritt "9. Wechsel in den Hintergrund erreicht die Seite sofort"
 js "localStorage.setItem('sichtbarkeit', '');
@@ -342,7 +255,7 @@ adb shell input keyevent KEYCODE_HOME
 sleep 1
 symbol_antippen > /dev/null
 sleep 2
-erwarte "dieselbe Seite wie vor dem Wechsel" "$(js 'return location.pathname.endsWith("/verwaltung.html")')" "true"
+erwarte "dieselbe Seite wie vor dem Wechsel" "$(js 'return location.pathname.endsWith("/fitness-app/")')" "true"
 erwarte "visibilitychange: hidden, dann visible" "$(js "return localStorage.getItem('sichtbarkeit').trim()")" '"hidden visible"'
 
 schritt "10. Chrome-Daten löschen, App neu starten"
@@ -353,11 +266,9 @@ adb shell pm list packages com.android.chrome | grep -q chrome || fehler "Chrome
 notiz "pm clear com.android.chrome: $(adb shell pm clear com.android.chrome | tr -d '\r')"
 app_starten
 sleep 3
-erwarte "Markierung nach dem Löschen der Chrome-Daten noch da" \
-  "$(js "const db = await import(new URL('src/db.js', location.href).href);
-         return (await db.uebungen.nachId('$MARKER_ID'))?.name ?? null")" "\"$MARKER_NAME\""
+erwarte "Clip nach dem Löschen der Chrome-Daten noch da" \
+  "$(js 'return document.querySelector("#uebungen [data-clip]").classList.contains("da")')" "true"
 bild "6-nach-chrome-loeschen"
-notiz "(Die Startseite zählt die Markierung nicht mit – sie hat keinen Trainingstag. Beweis ist die Zeile darüber.)"
 
 schritt "11. Absturz der Darstellung: App baut sich neu auf, statt sich zu schließen"
 pid_vorher=$(adb shell pidof "$PAKET" | tr -d '\r' || true)
@@ -366,9 +277,8 @@ sleep 5
 erwarte "App-Prozess läuft weiter" "$(adb shell pidof "$PAKET" | tr -d '\r' || true)" "$pid_vorher"
 devtools_verbinden
 startseite_abwarten
-erwarte "Daten nach dem Neuaufbau noch da" \
-  "$(js "const db = await import(new URL('src/db.js', location.href).href);
-         return (await db.uebungen.nachId('$MARKER_ID'))?.name ?? null")" "\"$MARKER_NAME\""
+erwarte "Clip nach dem Neuaufbau noch da" \
+  "$(js 'return document.querySelector("#uebungen [data-clip]").classList.contains("da")')" "true"
 bild "7-nach-absturz"
 
 schritt "12. Allererster Start ohne Internet: Offline-Seite, dann „Erneut versuchen“"
@@ -395,5 +305,69 @@ startseite_abwarten
 [ "$TIPPS" -ge 1 ] || fehler "„Erneut versuchen“ wurde nicht gebraucht – Offline-Weg nicht geprüft"
 notiz "OK: nach $TIPPS Tipp(s) auf „Erneut versuchen“ lädt die App"
 bild "9-nach-erneut-versuchen"
+
+schritt "13. PC-Ordner über die Android-Brücke importieren"
+clip_temp=$(mktemp -d)
+mkdir "$clip_temp/Clips Exercises"
+node -e '
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const wurzel = process.argv[1];
+  fs.writeFileSync(path.join(wurzel, "Clips Exercises", "Poly Local Hop.mp4"), Buffer.alloc(600000, 42));
+  require("./werkzeuge/clip-ordner").clipOrdnerStarten({ wurzel, lokalTesten: true });
+' "$clip_temp" > "$AUS/clip-server.log" 2>&1 &
+clip_server_pid=$!
+node server.js > "$AUS/server.log" 2>&1 &
+server_pid=$!
+for _ in $(seq 1 20); do
+  if [ -s "$clip_temp/.clip-ordner/Clip-Verbindung.json" ] &&
+     curl -fsS http://localhost:5173/ > /dev/null 2>&1; then break; fi
+  sleep 1
+done
+test -s "$clip_temp/.clip-ordner/Clip-Verbindung.json" || fehler "Clip-Server hat keine Verbindungsdatei erstellt"
+adb reverse tcp:5173 tcp:5173 > /dev/null
+adb reverse tcp:5174 tcp:5174 > /dev/null
+js "location.href = 'http://localhost:5173/'; return true" > /dev/null
+export CDP_SEITE="http://localhost:5173/"
+startseite_abwarten
+sleep 2
+verbindung=$(cat "$clip_temp/.clip-ordner/Clip-Verbindung.json")
+erwarte "Verbindung importiert Clip einschließlich des letzten Abschnitts" "$(js "
+  const datei = new File([JSON.stringify($verbindung)], 'Clip-Verbindung.json', {type: 'application/json'});
+  const feld = document.getElementById('pcClipsDatei');
+  const auswahl = new DataTransfer();
+  auswahl.items.add(datei);
+  const oeffnen = document.getElementById('pcClipsOeffnen');
+  if (oeffnen.hidden) return false;
+  oeffnen.click();
+  feld.files = auswahl.files;
+  feld.dispatchEvent(new Event('change'));
+  for (let i = 0; i < 100 && !document.querySelector('#pcClipsListe li'); i++) {
+    await new Promise(r => setTimeout(r, 100));
+  }
+  const db = await import('./src/speicher.js');
+  const eintrag = await db.clips.holen('Poly Local Hop');
+  const bytes = eintrag && new Uint8Array(await eintrag.blob.arrayBuffer());
+  return bytes?.length === 600000 && bytes.every(b => b === 42) &&
+    document.querySelector('#plyo input').value === 'Poly Local Hop' &&
+    document.querySelector('#pcClipsListe li button').textContent === 'Poly Local Hop';
+")" "true"
+bild "10-pc-clip-uebernommen"
+
+schritt "14. Neu hinzugelegte Datei beim Zurückkehren automatisch importieren"
+js 'document.getElementById("pcClipsFenster").close(); return true' > /dev/null
+adb shell input keyevent KEYCODE_HOME
+printf '%s' 'Kettlebell-Test' > "$clip_temp/Clips Exercises/KB Local Swing.mp4"
+sleep 3
+symbol_antippen > /dev/null
+erwarte "Neuer Clip ohne weiteren Import-Klick" "$(js '
+  const db = await import("./src/speicher.js");
+  for (let i = 0; i < 100; i++) {
+    const eintrag = await db.clips.holen("KB Local Swing");
+    if (eintrag) return (await eintrag.blob.text()) === "Kettlebell-Test";
+    await new Promise(r => setTimeout(r, 100));
+  }
+  return false;
+')" "true"
 
 schritt "ALLE PRÜFUNGEN BESTANDEN"

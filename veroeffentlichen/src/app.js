@@ -8,6 +8,7 @@
 
 import { zustand, clips, clipSchluessel, groesseText } from "./speicher.js";
 import { serviceWorkerAnmelden, dauerhaftSpeichern, inAndroidApp } from "./dienst.js";
+import { pcClips } from "./clip-ordner.js";
 
 const $ = id => document.getElementById(id);
 
@@ -44,6 +45,7 @@ const PLAN = {
   },
 };
 const KRAFTTAGE = ["A", "B"];
+const KRAFTNAMEN = Object.values(PLAN).flatMap(tag => tag.zeilen.flatMap(zeile => zeile.optionen));
 
 // --------------------------------------------------------------- Zustand
 
@@ -414,6 +416,138 @@ async function clipEntfernen() {
   melden("Clip entfernt.");
 }
 
+// ----------------------------------------------------------- PC-Ordner
+
+let pcAbgleichLaeuft = false;
+let naechstePcVerbindungsdatei = null;
+
+function pcClipZuordnen(dateiname) {
+  const name = nameAusDatei(dateiname);
+  const schluessel = clipSchluessel(name);
+  const imPlan = KRAFTNAMEN.find(eintrag => clipSchluessel(eintrag) === schluessel);
+  if (imPlan) return { name: imPlan };
+  for (const gruppe of ["plyo", "pool"]) {
+    const bekannt = stand[gruppe].find(eintrag => clipSchluessel(eintrag) === schluessel);
+    if (bekannt) return { name: bekannt, gruppe };
+  }
+  const praefix = /^(plyo|poly|kettlebell|kb)[ _.-]+(.+)$/i.exec(name);
+  if (!praefix) return { name };
+  const gruppe = /^(plyo|poly)$/i.test(praefix[1]) ? "plyo" : "pool";
+  const bekannt = stand[gruppe].find(eintrag => clipSchluessel(eintrag) === clipSchluessel(praefix[2]));
+  return { name: bekannt || name, gruppe };
+}
+
+function pcClipInsFreieFeld(gruppe, name) {
+  if (!gruppe || $("clipFenster").open) return;
+  const namen = stand[gruppe];
+  if (namen.some(eintrag => clipSchluessel(eintrag) === clipSchluessel(name))) return;
+  const felder = $(gruppe).querySelectorAll("input");
+  const frei = namen.findIndex((eintrag, i) => !eintrag && !felder[i].value && felder[i] !== document.activeElement);
+  if (frei < 0) return;
+  const feld = felder[frei];
+  feld.value = name;
+  feld.dispatchEvent(new Event("change"));
+}
+
+function pcClipListeZeigen(stand) {
+  const namen = [...stand.values()].filter(eintrag => eintrag.ordnerId).map(eintrag => eintrag.name);
+  const knoepfe = namen.sort((a, b) => a.localeCompare(b, "de")).map(name => {
+    const knopf = element("button", "", name);
+    knopf.type = "button";
+    knopf.addEventListener("click", () => {
+      $("pcClipsFenster").close();
+      clipOeffnen(name);
+    });
+    const zeile = element("li");
+    zeile.append(knopf);
+    return zeile;
+  });
+  $("pcClipsListe").replaceChildren(...knoepfe);
+  return namen.length;
+}
+
+async function pcClipsAbgleichen(datei) {
+  if (pcAbgleichLaeuft) {
+    if (datei) naechstePcVerbindungsdatei = datei;
+    return;
+  }
+  let verbindung = pcClips.verbindung();
+  if (!datei && !verbindung) return;
+  pcAbgleichLaeuft = true;
+  $("pcClipsVerbinden").disabled = $("pcClipsPruefen").disabled = true;
+  $("pcClipsStatus").textContent = "PC-Ordner wird geprüft …";
+  try {
+    let liste;
+    if (datei) ({ verbindung, liste } = await pcClips.verbinden(datei));
+    else liste = await pcClips.liste(verbindung);
+    const uebersicht = await clips.ordnerStand();
+    const schonImportiert = new Map([...uebersicht.values()].filter(clip => clip.ordnerId)
+      .map(clip => [clip.dateiname, clip]));
+    const geprueft = new Set();
+    let neu = 0;
+    let fehler = 0;
+    for (const clip of liste.dateien) {
+      const zuordnung = pcClipZuordnen(clip.dateiname);
+      const name = schonImportiert.get(clip.dateiname)?.name ?? zuordnung.name;
+      const key = clipSchluessel(name);
+      if (!key || geprueft.has(key)) continue;
+      geprueft.add(key);
+      const alt = uebersicht.get(key);
+      try {
+        if (!alt || (alt.ordnerId && alt.ordnerId !== clip.id)) {
+          const datei = await pcClips.holen(verbindung, liste.adresse, clip);
+          if (await clips.speichern(name, datei, clip.id)) {
+            vorhandeneClips.add(key);
+            neu++;
+          }
+        }
+        if (name === zuordnung.name) pcClipInsFreieFeld(zuordnung.gruppe, name);
+      } catch {
+        fehler++;
+      }
+    }
+    vorhandeneClips = await clips.schluessel();
+    alleClipKnoepfeZeichnen();
+    const anzahl = pcClipListeZeigen(await clips.ordnerStand());
+    $("pcClipsStatus").textContent = fehler
+      ? anzahl + " PC-Clips auf dem Gerät. " + fehler + " konnten noch nicht geladen werden."
+      : anzahl + " PC-Clips auf dem Gerät.";
+    if (neu) melden(neu === 1 ? "1 PC-Clip übernommen." : neu + " PC-Clips übernommen.");
+  } catch (fehler) {
+    $("pcClipsStatus").textContent = fehler.message;
+  } finally {
+    pcAbgleichLaeuft = false;
+    $("pcClipsPruefen").hidden = !verbindung;
+    $("pcClipsVerbinden").disabled = $("pcClipsPruefen").disabled = false;
+    if (naechstePcVerbindungsdatei) {
+      const datei = naechstePcVerbindungsdatei;
+      naechstePcVerbindungsdatei = null;
+      pcClipsAbgleichen(datei);
+    }
+  }
+}
+
+function pcClipsEinrichten() {
+  if (!pcClips.verfuegbar) return;
+  $("pcClipsOeffnen").hidden = false;
+  $("pcClipsPruefen").hidden = !pcClips.verbindung();
+  $("pcClipsOeffnen").addEventListener("click", () => {
+    $("pcClipsFenster").showModal();
+    clips.ordnerStand().then(pcClipListeZeigen).catch(fehler => melden(fehler.message));
+  });
+  $("pcClipsVerbinden").addEventListener("click", () => $("pcClipsDatei").click());
+  $("pcClipsPruefen").addEventListener("click", () => pcClipsAbgleichen());
+  $("pcClipsDatei").addEventListener("change", ev => {
+    const datei = ev.target.files[0];
+    ev.target.value = "";
+    if (datei) pcClipsAbgleichen(datei);
+  });
+  const wennSichtbar = () => { if (!document.hidden) pcClipsAbgleichen(); };
+  document.addEventListener("visibilitychange", wennSichtbar);
+  setInterval(wennSichtbar, 60000);
+  wennSichtbar();
+}
+
 // ----------------------------------------------------------------- Meldung
 
 let meldungsUhr = null;
@@ -483,6 +617,7 @@ if (!inAndroidApp()) dauerhaftSpeichern().catch(() => {});
   stand = zustandLesen(await zustand.lesen());
   vorhandeneClips = await clips.schluessel();
   allesZeichnen();
+  pcClipsEinrichten();
 })().catch(fehler => {
   hinweisZeigen(`Speicher nicht verfügbar: ${fehler.message}. Gewähltes wird nicht gesichert.`);
 });

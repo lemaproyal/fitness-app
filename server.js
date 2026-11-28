@@ -38,16 +38,19 @@ const TYPEN = {
 };
 
 const server = http.createServer((anfrage, antwort) => {
-  let pfad = decodeURIComponent(new URL(anfrage.url, "http://localhost").pathname);
-  if (pfad.endsWith("/")) pfad += "index.html";
+  let pfad;
+  try {
+    pfad = decodeURIComponent(new URL(anfrage.url, "http://localhost").pathname);
+  } catch {
+    return antwort.writeHead(400).end();
+  }
+  if (pfad === "/") pfad = "/index.html";
+  // Auch im WLAN liefert der Entwicklungsserver nur die öffentlichen App-Dateien.
+  if (!/^\/(?:index\.html|sw\.js|manifest\.webmanifest|src\/[\w-]+\.js|icons\/[\w-]+\.png)$/.test(pfad)) {
+    return antwort.writeHead(404).end();
+  }
 
   const datei = path.join(WURZEL, pfad);
-
-  // Verhindert, dass über ../ auf Dateien außerhalb des Projekts zugegriffen wird.
-  if (!datei.startsWith(WURZEL)) {
-    antwort.writeHead(403).end("Zugriff verweigert");
-    return;
-  }
 
   fs.readFile(datei, (fehler, inhalt) => {
     if (fehler) {
@@ -65,13 +68,13 @@ const server = http.createServer((anfrage, antwort) => {
 
 server.listen(PORT, IM_NETZ ? "0.0.0.0" : "127.0.0.1", () => {
   console.log(`\n  Fitness-App läuft:\n`);
-  console.log(`  →  http://localhost:${PORT}/verwaltung.html`);
+  console.log(`  →  http://localhost:${PORT}/`);
 
   if (IM_NETZ) {
     for (const schnittstellen of Object.values(os.networkInterfaces())) {
       for (const s of schnittstellen ?? []) {
         if (s.family === "IPv4" && !s.internal) {
-          console.log(`  →  http://${s.address}:${PORT}/verwaltung.html   (Handy im selben WLAN)`);
+          console.log(`  →  http://${s.address}:${PORT}/   (Handy im selben WLAN)`);
         }
       }
     }

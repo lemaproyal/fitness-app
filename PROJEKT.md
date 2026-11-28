@@ -1,6 +1,6 @@
 # Fit mit 90 — Projektübersicht
 
-Alles Wesentliche aus der Entwicklung an einer Stelle. Stand: 28.11.2026, Service-Worker-Version `v19`.
+Alles Wesentliche aus der Entwicklung an einer Stelle. Stand 28.11.2026, Service-Worker-Version `v20`.
 
 - **App:** https://lemaproyal.github.io/fitness-app/
 - **Code bei GitHub:** https://github.com/lemaproyal/fitness-app
@@ -68,9 +68,37 @@ Ein Tipp darauf öffnet ein Fenster:
   Originale liegen in `Clips Exercises\`. Dieser Ordner wird **nie** ins öffentliche
   Repository aufgenommen.
 
-**Wichtig:** Die Clips stecken nur in der App auf dem Gerät. Eine Sicherung gibt es
-nicht. Nach „Speicher leeren“ oder einer Deinstallation müssen sie aus den Originalen
-neu zugeordnet werden. Die Originale gehören deshalb **auf den PC und aufs Handy**.
+Die App speichert Kopien für die Offline-Wiedergabe. Nach „Speicher leeren“ oder
+einer Deinstallation lassen sich die Originale am Handy erneut zuordnen oder
+aus dem PC-Ordner erneut importieren. Bewahre die Originaldateien am PC auf.
+
+### Automatischer Import vom PC im Heimnetz
+
+1. Am PC **Clip-Ordner einrichten.bat** im Fitness-Projekt starten. Die Einrichtung
+   startet den Clip-Ordner sofort und hinterlegt ihn für die nächste Windows-Anmeldung
+   im Autostart. Falls die Windows-Firewall nachfragt, den Zugriff für das private
+   Netzwerk zulassen.
+2. Die erzeugte Datei `.clip-ordner\Clip-Verbindung.json` einmal aufs Handy kopieren
+   und in der installierten Android-App über **PC-Clips → PC verbinden** wählen.
+   Der PC und das Handy müssen dabei im selben Heimnetz sein. Die Verbindungsdatei
+   enthält den Zugang zu den Clips und bleibt privat.
+3. Neue Clips anschließend direkt in `Clips Exercises\` am PC ablegen. Die App
+   gleicht beim Start, beim Zurückkehren und einmal pro Minute im Vordergrund ab.
+   **Jetzt abgleichen** prüft sofort. Bereits übernommene Clips laufen auch offline.
+
+Ist der Dateiname gleich dem Übungsnamen, ist der Clip an der Übung verfügbar.
+Dateinamen mit „Poly“ oder „Plyo“ landen in freien Plyo-Feldern. „KB“ oder
+„Kettlebell“ füllt freie Kettlebell-Felder. Alle vom PC importierten Clips stehen
+unter **PC-Clips**, auch wenn kein passendes Übungsfeld frei ist. Eine vorhandene
+manuelle Zuordnung hat Vorrang. Ändert sich eine bereits importierte Datei mit
+demselben Namen, wird die automatisch übernommene Kopie aktualisiert.
+Löschen am PC lässt die Offline-Kopie auf dem Handy bestehen.
+
+Die Kopplung prüft das PC-Zertifikat und den zufälligen Zugangsschlüssel.
+Das Windows-Werkzeug verwendet Node.js und OpenSSL aus Git für Windows.
+Bei geänderter PC-Adresse sucht die App den gekoppelten PC im Heimnetz.
+Blockiert der Router solche lokalen Suchanfragen, kann die aktuelle
+**Clip-Verbindung.json** erneut in der App gewählt werden.
 
 ---
 
@@ -147,15 +175,11 @@ laufen. Der Preis sind Speicherplatz und die fehlende Sicherung (siehe §3).
 | „Neue Fassung verfügbar“ erscheint nicht | App wird aus dem Hintergrund geholt, nicht neu geladen | App aus der Übersicht wischen und neu starten |
 | Clip-Knopf zeigt nach Umbenennen „+ Clip“ | Clips hängen am Namen | Clip neu zuordnen |
 | Clips weg | „Speicher leeren“ oder Deinstallation | Aus den Originalen neu zuordnen. **APK nie deinstallieren**, neue APK darüberlegen |
-| APK-Bau in GitHub Actions scheitert im Emulatortest | `android/test/emulator-test.sh` prüft noch Seiten der alten App (`verwaltung.html`, Export) | Test auf Fit mit 90 umstellen, bevor `android/` geändert wird |
 
 ---
 
 ## 8. Was noch offen ist
 
-- APK-Emulatortest auf die neue App umstellen (siehe §7). Das wird erst nötig, wenn
-  sich `android/` ändert.
 - App-Name der APK: Er kommt aus `android/app/build.gradle` und heißt noch nach der
-  alten App. Eine Änderung verlangt einen neuen APK-Bau (und damit erst den
-  umgestellten Test).
+  alten App. Eine Änderung verlangt einen neuen APK-Bau.
 - Sicherung der Clips. Sie fehlt bewusst, die Originale auf PC und Handy sind die Sicherung.

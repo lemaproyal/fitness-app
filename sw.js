@@ -12,7 +12,7 @@
  * Sonst behalten bereits installierte Geräte den alten Stand.
  */
 
-const VERSION = "v19";
+const VERSION = "v20";
 const CACHE = `fitness-${VERSION}`;
 
 // Alles, was die App zum Starten braucht. Relative Pfade, damit es auch in einem
@@ -23,6 +23,7 @@ const SCHALE = [
   "./manifest.webmanifest",
   "./src/app.js",
   "./src/speicher.js",
+  "./src/clip-ordner.js",
   "./src/dienst.js",
   "./icons/icon-192.png",
   "./icons/icon-512.png",

@@ -34,6 +34,10 @@
   h1 { font-size: 29px; line-height: 1.1; font-weight: 600; letter-spacing: -.035em; }
   h2 { font-size: 22px; font-weight: 600; letter-spacing: -.02em; }
   .kopf { padding: 4px 2px 15px; }
+  .pc-clip-knopf { margin-top: 8px; }
+  .pc-clip-liste { padding-left: 21px; }
+  .pc-clip-liste li { margin-block: 6px; }
+  .pc-clip-liste button { text-align: left; overflow-wrap: anywhere; }
   :is(.kopf p, .einheit-kopf p, .rollenname, .ablauf span, #c-leer, .hilfe) { color: var(--leise); }
   :is(button, select, input) {
     font: inherit; color: inherit; background: var(--flaeche);
@@ -151,6 +155,7 @@
   <header class="kopf">
     <h1>Fit mit 90</h1>
     <p>Trainingsplan A/B/C · Clips liegen auf dem Gerät</p>
+    <button type="button" class="pc-clip-knopf" id="pcClipsOeffnen" hidden>PC-Clips</button>
   </header>
 
   <nav class="einheiten" aria-label="Trainingseinheit">
@@ -236,6 +241,22 @@
 </dialog>
 
 <div class="meldung" id="meldung" role="status"></div>
+
+<dialog id="pcClipsFenster" aria-labelledby="pcClipsTitel">
+  <div class="dlg-kopf">
+    <h2 id="pcClipsTitel">PC-Clips</h2>
+    <form method="dialog"><button aria-label="Schließen">✕</button></form>
+  </div>
+  <div class="dlg-koerper">
+    <p id="pcClipsStatus" class="hilfe" role="status">Wähle einmal die Verbindungsdatei vom PC.</p>
+    <div class="dlg-fuss">
+      <button type="button" class="aktion" id="pcClipsVerbinden">PC verbinden</button>
+      <button type="button" id="pcClipsPruefen" hidden>Jetzt abgleichen</button>
+    </div>
+    <ul id="pcClipsListe" class="pc-clip-liste" aria-label="Importierte PC-Clips"></ul>
+    <input type="file" id="pcClipsDatei" accept="application/json,.json" hidden>
+  </div>
+</dialog>
 
 <script type="module" src="./src/app.js"></script>
 </body>

@@ -58,7 +58,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      # Auf main muss der Test den neuen Web-Code sehen (Export-Knopf, Installationshinweis) –
+      # Auf main muss der Test den neuen Web-Code sehen –
       # also erst warten, bis GitHub Pages diesen Commit ausliefert.
       - name: Auf GitHub Pages warten
         if: github.ref == 'refs/heads/main'
@@ -66,8 +66,6 @@ jobs:
 
       - name: Im Android-Emulator prüfen
         uses: reactivecircus/android-emulator-runner@v2
-        env:
-          WEBCODE_PFLICHT: ${{ github.ref == 'refs/heads/main' }}
         with:
           api-level: 34
           target: google_apis
