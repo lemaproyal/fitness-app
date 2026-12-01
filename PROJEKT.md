@@ -1,6 +1,6 @@
 # Fit mit 90 — Projektübersicht
 
-Alles Wesentliche aus der Entwicklung an einer Stelle. Stand 28.11.2026, Service-Worker-Version `v20`.
+Alles Wesentliche aus der Entwicklung an einer Stelle. Stand 01.12.2026, Service-Worker-Version `v20`.
 
 - **App:** https://lemaproyal.github.io/fitness-app/
 - **Code bei GitHub:** https://github.com/lemaproyal/fitness-app
@@ -74,17 +74,24 @@ aus dem PC-Ordner erneut importieren. Bewahre die Originaldateien am PC auf.
 
 ### Automatischer Import vom PC im Heimnetz
 
-1. Am PC **Clip-Ordner einrichten.bat** im Fitness-Projekt starten. Die Einrichtung
-   startet den Clip-Ordner sofort und hinterlegt ihn für die nächste Windows-Anmeldung
-   im Autostart. Falls die Windows-Firewall nachfragt, den Zugriff für das private
-   Netzwerk zulassen.
-2. Die erzeugte Datei `.clip-ordner\Clip-Verbindung.json` einmal aufs Handy kopieren
-   und in der installierten Android-App über **PC-Clips → PC verbinden** wählen.
-   Der PC und das Handy müssen dabei im selben Heimnetz sein. Die Verbindungsdatei
-   enthält den Zugang zu den Clips und bleibt privat.
-3. Neue Clips anschließend direkt in `Clips Exercises\` am PC ablegen. Die App
-   gleicht beim Start, beim Zurückkehren und einmal pro Minute im Vordergrund ab.
-   **Jetzt abgleichen** prüft sofort. Bereits übernommene Clips laufen auch offline.
+Seit 01.12.2026 auf Knopfdruck. Es gibt keinen Autostart und keinen Dauerdienst mehr.
+
+1. Neue Clips am PC in `Clips Exercises\` ablegen (mp4, m4v, webm, mov, 3gp).
+2. Auf dem Desktop **Clips aufs Handy** doppelklicken (Verknüpfung auf
+   `Clips aufs Handy.bat` im Projekt). Das Fenster zeigt den Fortschritt.
+3. Am Handy **Fit mit 90** öffnen. Die App holt nur neue und geänderte Clips ab: beim
+   Öffnen, beim Zurückkehren und einmal pro Minute im Vordergrund. **PC-Clips → Jetzt
+   abgleichen** prüft sofort. Das Handy muss im selben Heimnetz sein.
+4. Ist alles abgeholt, beendet sich die Übertragung nach rund 15 Sekunden Ruhe von selbst.
+   Meldet sich das Handy zehn Minuten lang nicht, endet sie mit einem Hinweis.
+
+Das Handy holt die Clips ab, der PC kann sie nicht in eine geschlossene App schieben.
+Ohne laufende Übertragung meldet der Abgleich in der App, dass der PC nicht erreichbar ist.
+
+Neues Handy koppeln: während einer laufenden Übertragung die Datei
+`.clip-ordner\Clip-Verbindung.json` aufs Handy kopieren und in der Android-App über
+**PC-Clips → PC verbinden** wählen. Die Datei enthält den Zugang und bleibt privat.
+Fragt die Windows-Firewall nach, den Zugriff für das private Netzwerk zulassen.
 
 Ist der Dateiname gleich dem Übungsnamen, ist der Clip an der Übung verfügbar.
 Dateinamen mit „Poly“ oder „Plyo“ landen in freien Plyo-Feldern. „KB“ oder
@@ -113,7 +120,7 @@ Blockiert der Router solche lokalen Suchanfragen, kann die aktuelle
 | `sw.js` | Service Worker: Programmcode offline vorhalten |
 | `manifest.webmanifest` | Name „Fit mit 90“, Symbole, Vollbild |
 | `server.js` | Entwicklungsserver (nur am PC) |
-| `werkzeuge/` | `paket-bauen.js`, `online-pruefen.js`, `pwa-pruefen.js`, `icons-erzeugen.js` |
+| `werkzeuge/` | `clips-uebertragen.js` (Knopf „Clips aufs Handy“) mit `clip-ordner.js`, `paket-bauen.js`, `online-pruefen.js`, `pwa-pruefen.js`, `icons-erzeugen.js` |
 | `android/` | APK-Hülle, siehe `APK.md` |
 
 `src/dienst.js` hieß bis `v17` `pwa.js`. Der neue Name ist Absicht: Beim ersten Start

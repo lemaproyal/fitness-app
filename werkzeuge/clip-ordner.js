@@ -46,7 +46,7 @@ function privateSchnittstellen() {
     s.family === "IPv4" && !s.internal && s.cidr && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(s.address));
 }
 
-function clipOrdnerStarten({ wurzel = WURZEL, port = PORT, lokalTesten = false } = {}) {
+function clipOrdnerStarten({ wurzel = WURZEL, port = PORT, lokalTesten = false, beiAbruf = () => {} } = {}) {
   const ordner = path.join(wurzel, "Clips Exercises");
   fs.mkdirSync(ordner, { recursive: true });
   const schnittstellen = lokalTesten ? [] : privateSchnittstellen();
@@ -94,6 +94,7 @@ function clipOrdnerStarten({ wurzel = WURZEL, port = PORT, lokalTesten = false }
       if (bytesRead !== daten.length || clipEintrag(clip.dateiname, await datei.stat())?.id !== clip.id) {
         return antwort.writeHead(409).end();
       }
+      antwort.once("finish", () => beiAbruf({ art: "abschnitt", clip, bis: start + daten.length }));
       antwort.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": daten.length }).end(daten);
     } finally {
       await datei.close();
@@ -112,6 +113,7 @@ function clipOrdnerStarten({ wurzel = WURZEL, port = PORT, lokalTesten = false }
     try {
       if (anfrage.url === "/liste") {
         const eintraege = await liste();
+        antwort.once("finish", () => beiAbruf({ art: "liste", clips: eintraege }));
         return antwort.writeHead(200, { "Content-Type": "application/json; charset=utf-8" }).end(JSON.stringify(eintraege));
       }
       const abruf = /^\/clip\/([a-f0-9]{64})\/(\d+)$/.exec(anfrage.url);
@@ -154,22 +156,7 @@ function clipOrdnerStarten({ wurzel = WURZEL, port = PORT, lokalTesten = false }
     server.on("close", () => clearInterval(netzPruefen));
   }
   server.listen(port, lokalTesten ? "127.0.0.1" : "0.0.0.0");
-  return { server, ...lokal };
+  return { server, liste, ordner, adressen, ...lokal };
 }
 
 module.exports = { clipOrdnerStarten };
-
-if (require.main === module) {
-  try {
-    const { server, datei } = clipOrdnerStarten();
-    server.on("listening", () => {
-      console.log("Fit mit 90 stellt „Clips Exercises“ bereit, sobald der PC im Heimnetz ist.");
-      console.log("Einmalig diese Datei aufs Handy kopieren und dort unter „PC-Clips“ öffnen:");
-      console.log(datei);
-    });
-    server.on("error", fehler => { console.error(fehler.message); process.exitCode = 1; });
-  } catch (fehler) {
-    console.error(fehler.message);
-    process.exitCode = 1;
-  }
-}
