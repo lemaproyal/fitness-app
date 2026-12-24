@@ -5,6 +5,7 @@ dist/
 .claude/settings.local.json
 
 # Android-Signaturschlüssel – niemals ins öffentliche Repository
+/Fitness-Signatur/
 *.p12
 *.jks
 *.keystore

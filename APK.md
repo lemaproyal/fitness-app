@@ -18,10 +18,9 @@ Jede APK wird mit einem Schlüssel unterschrieben. Android installiert ein Updat
 nur, wenn es mit **demselben** Schlüssel unterschrieben ist. Mit einem anderen
 Schlüssel ginge es nur über Deinstallieren, und dabei gehen alle Daten verloren.
 
-Der Schlüssel liegt am Rechner in `Desktop\AI Cloud\Fitness-Signatur\`, also
-bewusst **außerhalb** des Projektordners. So kann er beim Hochladen nicht aus
-Versehen im öffentlichen Repository landen. **Diesen Ordner nie zu GitHub
-hochladen.**
+Der lokale Ordner `Fitness-Signatur` enthält den Schlüssel und das Passwort.
+Git ignoriert den gesamten Ordner. **Nie per Zwangsaufnahme, manuellem
+Upload oder Projektarchiv veröffentlichen.** Den Ablageort nennt der lokale Projektindex.
 
 1. github.com/lemaproyal/fitness-app → **Settings** → **Secrets and variables**
    → **Actions** → **New repository secret**
