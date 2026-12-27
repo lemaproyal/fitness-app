@@ -1,6 +1,6 @@
 # Fit mit 90 — Projektübersicht
 
-Alles Wesentliche aus der Entwicklung an einer Stelle. Stand 01.12.2026, Service-Worker-Version `v20`.
+Alles Wesentliche aus der Entwicklung an einer Stelle. Stand 27.12.2026, Service-Worker-Version `v21`.
 
 - **App:** https://lemaproyal.github.io/fitness-app/
 - **Code bei GitHub:** https://github.com/lemaproyal/fitness-app
@@ -19,13 +19,14 @@ Git-Historie bis Commit `1bac4a2` nachlesbar.
 
 Technisch läuft die App weiter im bestehenden Gerüst: eine **PWA** auf GitHub
 Pages, auf dem Handy über die **APK** als Hülle. Die APK lädt die Seite von
-GitHub Pages, deshalb kommt eine neue Fassung ohne neue APK aufs Handy.
+GitHub Pages. Für Änderungen an der Android-Brücke wie den Heimnetz-Abgleich
+ist zusätzlich ein APK-Update erforderlich.
 
 ---
 
 ## 2. Der Plan in der App
 
-Plan und Übungspools stehen fest in [src/app.js](src/app.js) (`PLAN`). Begründet
+Plan und Übungspools stehen fest in [src/plan.js](src/plan.js) (`PLAN`). Begründet
 und datiert sind sie in `wissen/03_TRAININGSPLAN.md` (Festlegung 26.11.2026,
 „Schlitten schieben“ ergänzt am 28.11.2026). Hier nicht nach dem Plan fragen
 und keinen neuen erfinden.
@@ -44,6 +45,35 @@ und keinen neuen erfinden.
   Entscheidung vom 28.11.2026: „nur wie die Vorschau“.
 
 ---
+
+### Trainingsstand im Heimnetz abgleichen
+
+1. **Am PC** im Projektordner **Fit mit 90 im Heimnetz.bat** doppelklicken.
+   Das Fenster offen lassen. Die lokale Seite unter <http://127.0.0.1:5175/>
+   öffnet sich im Standardbrowser. „Clips aufs Handy“ vorher beenden,
+   da beide denselben Anschluss nutzen. Kein Autostart.
+2. **Am Handy** die aktualisierte APK über die bisherige installieren und im
+   selben Heimnetz öffnen. Bleibt die bisherige PC-Kopplung erhalten, entfällt
+   das Einrichten. Sonst über **PC-Clips → PC verbinden** koppeln (siehe unten).
+3. **Einmalig** den aktuellen Plan am Handy prüfen und **Handystand übertragen**
+   wählen. Bis dahin wartet der neue PC-Browser. Die bisherige öffentliche
+   Webversion und der Entwicklungsserver behalten ihre eigenen Daten.
+4. **Später** gleicht die App Eingaben automatisch ab, solange sie im Vordergrund
+   ist und der Dienst läuft. **Jetzt synchronisieren** prüft sofort. Erst schließen,
+   wenn der PC-Stand aktuell ist. Am Handy vor dem Training kurz abgleichen,
+   im Studio offline trainieren, zu Hause die App wieder öffnen. Am PC immer
+   dasselbe Browserprofil verwenden. Der Abgleich ist für ein Handy und einen PC ausgelegt.
+5. Bei **Unterschiedliche Eingaben** die angezeigten Werte vergleichen und
+   die gewünschte Variante wählen. Bei einem Konflikt ohne gemeinsame
+   Vorversion bestimmt die Auswahl den gesamten Plan. Sonst betrifft die
+   Entscheidung nur die aufgeführten Unterschiede.
+
+Die App übernimmt Übungsauswahl, Sätze und Häkchen, Plyo, Kettlebell-Pool und Reihenfolge.
+Welcher Trainingstag gerade offen ist, entscheidet jedes Gerät selbst.
+Beide Geräte laden passende Clips aus dem PC-Ordner. Im Abgleichmodus bleiben
+freie Felder dabei leer. Nur auf dem Handy gespeicherte Videos werden nicht
+zurückkopiert. Für die bisherige Zuordnung neuer Clips zu freien Feldern
+weiterhin den separaten Knopf **Clips aufs Handy** verwenden.
 
 ## 3. Clips je Übung
 
@@ -114,7 +144,8 @@ Blockiert der Router solche lokalen Suchanfragen, kann die aktuelle
 | Datei | Aufgabe |
 |---|---|
 | `index.html` | Die ganze App: Oberfläche und Gestaltung |
-| `src/app.js` | Plan, Bedienung, Clip-Fenster |
+| `src/app.js`, `src/plan.js` | Bedienung, Clip-Fenster, Trainingsplan und Validierung |
+| `src/heimnetz.js`, `werkzeuge/heimnetz.js` | Abgleich, Konflikte, PC-Dienst und lokale Browserseite |
 | `src/speicher.js` | IndexedDB-Datenbank `fitmit90`: Zustand und Clips (siehe `DATENMODELL.md`) |
 | `src/dienst.js` | Service Worker anmelden, Updates melden, dauerhafte Speicherung anfordern |
 | `sw.js` | Service Worker: Programmcode offline vorhalten |
@@ -138,8 +169,12 @@ node server.js
 ```
 → http://localhost:5173/ (oder `Fitness starten.bat`)
 
-Die Daten am PC sind getrennt von denen am Handy. Jede Adresse und jedes Gerät hat
-eine eigene Datenbank.
+Der Entwicklungsserver synchronisiert keine Daten. Der lokale PC-Dienst für den
+Abgleich startet mit `node werkzeuge/heimnetz.js`. Die Tests unter Windows liefen
+mit Node.js 24 und OpenSSL aus Git für Windows. Die Tests verwenden ausschließlich
+Wegwerfdaten. Mit `node --test werkzeuge/heimnetz.test.js` die Schnittstellen
+prüfen, mit `node werkzeuge/heimnetz-browser.cjs` die Oberfläche (Edge und
+Playwright erforderlich, Ports 5174, 5175 und 17685 frei halten).
 
 ### Code aufs Handy bringen
 

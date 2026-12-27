@@ -58,7 +58,13 @@ installieren.
 
 ## Sichern
 
-Fit mit 90 hat keinen Export (28.11.2026). Als Sicherung dienen die Originalclips
+Seit dem 27.12.2026 benötigt der optionale Trainingsabgleich die neue APK mit
+`FitnessHeimnetz`. Sie nutzt die bestehende Kopplung. Nach dem Update einmal
+**Handystand übertragen** wählen. Die PC-Kopien sind im [Datenmodell](DATENMODELL.md)
+beschrieben. Die vollständige [Bedienung](PROJEKT.md#trainingsstand-im-heimnetz-abgleichen)
+führt durch die Ersteinrichtung.
+
+Fit mit 90 hat keinen Export. Als Sicherung dienen die Originalclips
 im PC-Ordner. Die alte Exportfunktion der APK-Brücke (`DateiBruecke.java`) bleibt
 in der Hülle, wird von der neuen Seite aber nicht genutzt.
 
@@ -67,7 +73,7 @@ in der Hülle, wird von der neuen Seite aber nicht genutzt.
 - Gebaut und geprüft wird von `.github/workflows/apk.yml`: Test-APK bauen, im
   Android-Emulator prüfen (`android/test/emulator-test.sh`, Screenshots unter
   **Artifacts → test-ergebnis**), dann die signierte APK bauen. Der Test prüft mit
-  Fit mit 90 die Clip-Auswahl und den PC-Import über eine lokale HTTPS-Testquelle.
+  Fit mit 90 die Clip-Auswahl, den PC-Import und den Trainingsabgleich über eine lokale HTTPS-Testquelle.
 - Der Lauf vergleicht den Schlüssel mit `android/signatur-fingerabdruck.txt`. So
   fällt ein falsch hinterlegtes Secret auf, bevor eine unpassende APK erscheint.
 - Die Versionsnummer ist die Zahl der Commits und steigt deshalb immer. Die Historie

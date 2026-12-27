@@ -76,8 +76,11 @@ Die Clips liegen als Datei in der App und laufen ebenfalls offline.
 
 ## Daten zwischen Geräten
 
-Die Datenbank liegt pro Gerät und Adresse getrennt. Fit mit 90 hat bewusst keinen
-Export (28.11.2026). Clips werden auf jedem Gerät aus den Originaldateien zugeordnet.
+Stand 27.12.2026 (`v21`). Die Datenbank liegt pro Gerät und Adresse getrennt.
+Nur die aktualisierte APK und die lokale PC-Seite gleichen den Trainingsplan
+über den [Heimnetz-Dienst](PROJEKT.md#trainingsstand-im-heimnetz-abgleichen)
+ab. GitHub Pages erhält nur den Programmcode. Die Android-Brücke muss als
+APK-Update über die bestehende Installation kommen, siehe [APK.md](APK.md).
 
 ## Vor dem Hochladen prüfen
 

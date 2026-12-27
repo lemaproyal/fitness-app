@@ -1,7 +1,8 @@
 # Datenmodell — Fit mit 90
 
-Stand 28.11.2026 (`v20`). Alle Trainingsdaten und Clips liegen in IndexedDB unter dem Namen **`fitmit90`**,
-ausschließlich auf dem Gerät. Nichts wird an einen Server gesendet. Code: [src/speicher.js](src/speicher.js).
+Stand 27.12.2026 (`v21`). Trainingsdaten und Clips liegen je Gerät und Adresse in
+IndexedDB unter **`fitmit90`**. Der optionale Abgleich sendet den Trainingsplan an den
+gekoppelten PC im Heimnetz. Code in [src/speicher.js](src/speicher.js) und [src/heimnetz.js](src/heimnetz.js).
 
 Die Datenbank `fitness` der alten App (bis `v17`) wird nicht mehr gelesen. Ihre
 Beschreibung steht in der Git-Historie bis Commit `1bac4a2`.
@@ -10,7 +11,7 @@ Beschreibung steht in der Git-Historie bis Commit `1bac4a2`.
 
 | Speicher | Schlüssel | Inhalt |
 |---|---|---|
-| `zustand` | `id` = `"app"` | Ein Datensatz `{ id, wert }` mit allem, was gewählt und abgehakt ist |
+| `zustand` | `id` = `"app"` | `{ id, wert, abgleich? }` mit Auswahl, Häkchen und optionaler Vergleichsbasis |
 | `clips` | `schluessel` | Je Übungsname ein Videoclip als Blob |
 
 ## `zustand.wert`
@@ -19,7 +20,7 @@ Beschreibung steht in der Git-Historie bis Commit `1bac4a2`.
 {
   tag: "A" | "B" | "C",                 // zuletzt geöffnete Einheit
   einheiten: {
-    A: [ { name, saetze, erledigt: [bool, …] }, … ],   // je Planzeile aus PLAN in app.js
+    A: [ { name, saetze, erledigt: [bool, …] }, … ],   // je Planzeile aus PLAN in plan.js
     B: [ … ],
   },
   plyo: [ "", … ],                       // 6 freie Namen
@@ -32,6 +33,32 @@ Beim Laden prüft `zustandLesen()` alles gegen den Plan. Unbekannte Übungsnamen
 Satzzahlen außerhalb von 0–15 (bei der gesetzten Kniebeuge 1–15) fallen auf die
 Vorgabe zurück. Ändert sich der Plan im Code, bleibt der gespeicherte Zustand also
 lesbar.
+
+## Optionaler Heimnetz-Abgleich
+
+Ältere Datensätze bleiben lesbar. Keine neue Datenbankversion. Für den Abgleich
+prüft `istPlan` den vollständigen Stand ohne `tag` und lehnt unbekannte Felder ab.
+Mit jedem lokalen Stand wird in derselben Transaktion `abgleich` gespeichert.
+Es enthält die letzte gemeinsame Versionskennung `basis`, ihren `stand`, die
+PC-Zuordnung `pc` und gegebenenfalls den noch unbestätigten Schreibstand `versuch`
+mit seiner eindeutigen Kennung `auftrag`.
+
+Der gekoppelte Android-Client nutzt HTTPS auf Port 5174 mit Zertifikatsprüfung
+und Zugangsschlüssel. Die PC-Seite läuft separat auf der Loopback-Adresse
+`127.0.0.1:5175` mit Host-, Herkunfts- und Headerprüfung, ohne Service Worker.
+`POST /abgleich` verarbeitet höchstens 32 KiB JSON. Anfrage und Antwort enthalten
+`{ basis, stand }`. Ein leerer Stand (`null`) fordert nur die aktuelle Fassung an.
+Nur das Handy darf die erste Version mit leerer Basis anlegen. Weitere
+Schreibvorgänge benötigen die aktuelle Versionskennung. Bei abweichender
+Version vergleicht der Client beide Seiten mit der gemeinsamen Basis.
+Beim Schreiben übergibt die App zusätzlich `auftrag`. Der PC speichert mit
+dem Plan die jeweils zuletzt angenommene Kennung für Handy und Browser.
+Die Antwort enthält bei einem Schreibauftrag zusätzlich `bestaetigt`.
+Kann die Antwort erst nach einem Abbruch zugestellt werden, verwendet die
+App den bestätigten Schreibstand als Vergleichsbasis. Das funktioniert
+auch dann, wenn die Gegenseite den Wert inzwischen wieder zurückgesetzt hat.
+Die App kombiniert unabhängige Eingaben und zeigt widersprüchliche Änderungen an.
+Der Ablauf ist für ein gekoppeltes Handy und ein PC-Browserprofil ausgelegt.
 
 ## `clips`
 
@@ -51,8 +78,13 @@ WebView. Der PC liefert die Clip-Daten direkt über die gekoppelte HTTPS-Verbind
 
 ## Sicherung
 
-Es gibt keinen Export (Entscheidung 28.11.2026). Der Zustand ist schnell neu
-gesetzt. Die Clips lassen sich aus den Originalen in `Clips Exercises\` erneut
+Beim Abgleich liegen unter `.clip-ordner` die Dateien `training.json`
+(aktuell), `training-erster-stand.json` (erste Handyübernahme) und nach Änderungen
+`training-vorher.json` (vorherige Version). Diese privaten Dateien bleiben
+außerhalb von Git und enthalten keine Videos. Eine beschädigte aktuelle Datei
+stoppt den Abgleich. Bei Problemen den Dienst beenden und zuerst den ganzen
+Ordner sichern. Es gibt keinen Datei-Export in der App.
+Die Clips lassen sich aus den Originalen in `Clips Exercises\` erneut
 automatisch importieren oder manuell zuordnen.
 
 ## Schemaänderungen
