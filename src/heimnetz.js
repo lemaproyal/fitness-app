@@ -1,4 +1,4 @@
-import { gleich, istPlan, trainingsplan } from "./plan.js";
+import { gleich, istPlan, trainingsplan, zustandLesen } from "./plan.js";
 
 export const amPC = globalThis.location?.origin === "http://127.0.0.1:5175";
 
@@ -32,17 +32,20 @@ export const lokaleClips = {
 };
 
 function beschreiben(wert) {
+  if (typeof wert === "boolean") return wert ? "erledigt" : "offen";
   if (typeof wert === "string") return wert || "leer";
   if (Array.isArray(wert)) return wert.map(i => i + 1).join(", ") || "leer";
   return wert.name + " (" + wert.erledigt.filter(Boolean).length + "/" + wert.saetze + " Sätze)";
 }
 
 /** Unabhängige Änderungen kombinieren. Die Reihenfolge bezieht sich auf feste Pool-Plätze. */
-export function vereinen(alt, hier, dort, auswahl) {
+export function vereinen(alt, hier, dort, auswahl, versuch = hier) {
   const konflikte = [];
-  function feld(name, basis, a, b) {
+  function feld(name, basis, a, b, gesendet) {
     if (gleich(a, b) || gleich(basis, b)) return a;
-    if (gleich(basis, a)) return b;
+    // Nach einer unterbrochenen Übertragung kann ein Zurücksetzen wie
+    // „unverändert“ aussehen. Im Zweifel die Entscheidung anzeigen.
+    if (gleich(basis, a) && gleich(gesendet, a)) return b;
     konflikte.push(name + " · hier „" + beschreiben(a) + "“, am PC „" + beschreiben(b) + "“");
     return auswahl === "pc" ? b : a;
   }
@@ -50,18 +53,22 @@ export function vereinen(alt, hier, dort, auswahl) {
   for (const tag of ["A", "B"]) {
     plan.einheiten[tag] = hier.einheiten[tag].map((a, i) => {
       const basis = alt.einheiten[tag][i], b = dort.einheiten[tag][i];
+      const gesendet = versuch.einheiten[tag][i];
+      const zeile = tag + " · Zeile " + (i + 1);
       // Keine Häkchen einer neuen Übung oder geänderten Satzzahl zuordnen.
-      if ([a, b].every(z => z.name === basis.name && z.saetze === basis.saetze)) {
-        return { ...a, erledigt: a.erledigt.map((v, j) => v === basis.erledigt[j] ? b.erledigt[j] : v) };
+      if ([a, b, gesendet].every(z => z.name === basis.name && z.saetze === basis.saetze)) {
+        return { ...a, erledigt: a.erledigt.map((v, j) =>
+          feld(zeile + " · Satz " + (j + 1), basis.erledigt[j], v, b.erledigt[j], gesendet.erledigt[j])) };
       }
-      return feld(tag + " · Zeile " + (i + 1), basis, a, b);
+      return feld(zeile, basis, a, b, gesendet);
     });
   }
   for (const gruppe of ["plyo", "pool"]) {
     const titel = gruppe === "pool" ? "Kettlebell " : "Plyo ";
-    plan[gruppe] = hier[gruppe].map((a, i) => feld(titel + (i + 1), alt[gruppe][i], a, dort[gruppe][i]));
+    plan[gruppe] = hier[gruppe].map((a, i) =>
+      feld(titel + (i + 1), alt[gruppe][i], a, dort[gruppe][i], versuch[gruppe][i]));
   }
-  plan.reihenfolge = feld("Reihenfolge C", alt.reihenfolge, hier.reihenfolge, dort.reihenfolge);
+  plan.reihenfolge = feld("Reihenfolge C", alt.reihenfolge, hier.reihenfolge, dort.reihenfolge, versuch.reihenfolge);
   return { plan, konflikte };
 }
 
@@ -76,7 +83,8 @@ export function heimnetzEinrichten({ handy, daten, lesen, anwenden, speichern, b
   const verbinden = () => amPC ? "browser" : handy.verbindung()?.fingerabdruck;
   const jetzt = "Jetzt synchronisieren";
   let basis = daten?.abgleich ?? null;
-  let gespeichert = !!daten?.wert;
+  const vorlage = trainingsplan(zustandLesen(null));
+  let gespeichert = !!daten?.wert && !gleich(trainingsplan(daten.wert), vorlage);
   let laufend = false, konflikt = null, timer, schreibfehler = false;
   const stand = () => trainingsplan(lesen());
 
@@ -90,6 +98,7 @@ export function heimnetzEinrichten({ handy, daten, lesen, anwenden, speichern, b
   }
 
   function wartend() {
+    if (konflikt || schreibfehler) return;
     if (amPC) {
       anzeigen("Warte auf dein Handy", "Öffne die aktualisierte Android-App im Heimnetz und tippe auf „Handystand übertragen“.");
     } else if (!verbinden()) {
@@ -110,7 +119,7 @@ export function heimnetzEinrichten({ handy, daten, lesen, anwenden, speichern, b
   async function sichern() {
     try {
       await speichern(basis);
-      gespeichert = true;
+      gespeichert = !gleich(stand(), vorlage);
       schreibfehler = false;
       if (!basis && !amPC && !laufend) wartend();
     } catch (fehler) {
@@ -142,35 +151,44 @@ export function heimnetzEinrichten({ handy, daten, lesen, anwenden, speichern, b
   }
 
   async function abgleichen(manuell = false, auswahl) {
-    if (laufend || (konflikt && !auswahl) || (!manuell && document.hidden)) return;
-    if (!amPC && !basis && (!manuell || !gespeichert)) return wartend();
+    if (laufend || (!manuell && document.hidden)) return;
+    const pc = verbinden();
+    if (basis && basis.pc !== pc) {
+      konflikt = null;
+      return anzeigen("Abgleich pausiert", "Verbinde unter „PC-Clips“ wieder den ursprünglich gekoppelten PC.", "");
+    }
+    if (konflikt && !auswahl) return;
     if (schreibfehler) {
       if (!manuell) return;
       await sichern();
       if (schreibfehler) return;
     }
-    const pc = verbinden();
-    if (!pc || (basis && basis.pc !== pc)) {
-      return anzeigen("Abgleich pausiert", "Verbinde unter „PC-Clips“ wieder den ursprünglich gekoppelten PC.", "");
-    }
+    if (!amPC && !basis && (!manuell || !gespeichert || !pc)) return wartend();
     if (document.querySelector("dialog[open]")) return;
     const hier = structuredClone(stand());
-    const senden = basis ? !gleich(hier, basis.stand) : !amPC;
-    if (!istPlan(hier) || (basis && !istVersion(basis))) {
+    const ersterVersuch = !amPC && basis?.basis === null && basis.stand === null && istPlan(basis.versuch);
+    if (!istPlan(hier) || (basis && !istVersion(basis) && !ersterVersuch)
+        || (basis?.versuch && !istPlan(basis.versuch))) {
       return anzeigen("Abgleich pausiert", "Gespeicherten Trainingsstand prüfen. Es wurde nichts übertragen.", "");
     }
     laufend = start.disabled = andere.disabled = true;
     try {
-      // Eine Auswahl bezieht sich nur auf die angezeigte Konfliktversion.
-      const anfrage = { basis: basis?.basis ?? null, stand: senden ? hier : null };
+      // Vor dem ersten Netzbyte auch den Auftrag sichern. Nach einem Abbruch
+      // bleibt die alte Versionsnummer erhalten. Sie verhindert doppeltes Schreiben.
+      if (!basis?.versuch && (basis ? !gleich(hier, basis.stand) : !amPC)) {
+        basis = { basis: basis?.basis ?? null, stand: basis?.stand ?? null, pc, versuch: hier };
+        await sichern();
+        if (schreibfehler || pc !== verbinden()) return;
+      }
+      const anfrage = { basis: basis?.basis ?? null, stand: basis?.versuch ?? null };
       const antwort = konflikt?.antwort ?? (amPC ? await (await lokal("/abgleich", anfrage)).json()
         : await handy.abgleichen(anfrage));
       if (pc !== verbinden()) return;
       if (antwort?.basis === null && antwort.stand === null && !basis && amPC) return wartend();
       if (!istVersion(antwort)) throw new Error("Keine gültige Antwort");
-      if (gleich(antwort.stand, hier)) {
+      if (gleich(antwort.stand, hier) || gleich(antwort.stand, basis?.versuch)) {
         // Auch wenn inzwischen weitergetippt wurde, ist der versandte Stand bestätigt.
-        if (basis?.basis !== antwort.basis) await uebernehmen(antwort, stand(), pc);
+        if (basis?.versuch || basis?.basis !== antwort.basis) await uebernehmen(antwort, stand(), pc);
         else anzeigen("Heimnetz · gespeichert", "PC-Stand aktuell.");
         return;
       }
@@ -179,8 +197,8 @@ export function heimnetzEinrichten({ handy, daten, lesen, anwenden, speichern, b
         return;
       }
       let ergebnis;
-      if (basis) {
-        ergebnis = vereinen(basis.stand, hier, antwort.stand, auswahl);
+      if (basis?.stand) {
+        ergebnis = vereinen(basis.stand, hier, antwort.stand, auswahl, basis.versuch);
       } else if (amPC && !gespeichert) {
         ergebnis = { plan: antwort.stand, konflikte: [] };
       } else {

@@ -19,7 +19,7 @@ async function pruefen() {
   const dienst = await heimnetzStarten({ wurzel, lokalTesten: true });
   const test = spawn(process.execPath, ["server.js"], { windowsHide: true,
     env: { ...process.env, PORT: "17685" }, cwd: path.join(__dirname, "..") });
-  let browser, offline = false;
+  let browser, offline = false, antwortVerlieren = false;
   const privat = f => path.join(wurzel, ".clip-ordner", f);
   const datei = f => JSON.parse(fs.readFileSync(privat(f), "utf8"));
   const aktuell = () => datei("training.json").stand;
@@ -56,6 +56,11 @@ async function pruefen() {
     const teile = [];
     for await (const teil of antwort) teile.push(teil);
     const daten = Buffer.concat(teile);
+    if (antwortVerlieren && anfrage?.stand) {
+      offline = true;
+      antwortVerlieren = false;
+      return { id, ok: false, fehler: "Bestätigung verloren" };
+    }
     const rueck = { id, ok: true, adresse: "127.0.0.1" };
     if (aktion === "abgleich") rueck.ergebnis = JSON.parse(daten);
     if (aktion === "liste") rueck.dateien = JSON.parse(daten);
@@ -88,7 +93,7 @@ async function pruefen() {
     assert.ok(await pc.locator("#training").isHidden());
     await bild(pc, "pc-wartet");
     await handy.exposeFunction("testAnfrage", anfrage);
-    await handy.addInitScript(verbindung => {
+    function handyBruecke(verbindung) {
       window.FitnessAndroid = {};
       function bruecke() {
         return { async postMessage(daten) {
@@ -98,7 +103,8 @@ async function pruefen() {
       window.FitnessHeimnetz = bruecke();
       window.FitnessClipOrdner = bruecke();
       localStorage.setItem("fitmit90-clip-ordner", JSON.stringify(verbindung));
-    }, dienst.verbindung);
+    }
+    await handy.addInitScript(handyBruecke, dienst.verbindung);
     await handy.goto("http://127.0.0.1:17685/");
     await handy.getByText("Noch kein Handystand").waitFor();
     await handy.locator(".satzgruppe button").first().click();
@@ -185,6 +191,48 @@ async function pruefen() {
     await warten(async () => await pool(pc, 3) === "Variante Handy", "Neustart am PC");
     assert.deepEqual(fehler, []);
     console.log("OK Konflikt in derselben Übung, Entscheidung für Handy, Erstkopie unverändert, PC-Neustart");
+    // Der PC hat gespeichert, die Bestätigung geht verloren. Die spätere
+    // Rücknahme am Handy muss einen Neustart überstehen.
+    await handy.click("[data-tag=A]");
+    antwortVerlieren = true;
+    const haken = handy.locator(".satzgruppe button").nth(1);
+    await haken.click();
+    await handy.getByText("Kein Abgleich").waitFor();
+    assert.ok(aktuell().einheiten.A[0].erledigt[1]);
+    await haken.click();
+    await handy.click("#heimStart");
+    await handy.getByText("Kein Abgleich").waitFor();
+    await handy.reload();
+    await handy.getByText("Kein Abgleich").waitFor();
+    assert.equal(await haken.getAttribute("aria-pressed"), "false");
+    offline = false;
+    await handy.click("#heimStart");
+    await warten(() => !aktuell().einheiten.A[0].erledigt[1], "Rücknahme nach verlorener Bestätigung fehlt");
+    assert.equal(await haken.getAttribute("aria-pressed"), "false");
+    console.log("OK Antwortverlust nach Schreiben, Offline-Rücknahme und Neustart");
+    const neu = await browser.newPage();
+    neu.setDefaultTimeout(7500);
+    await neu.exposeFunction("testAnfrage", anfrage);
+    await neu.addInitScript(handyBruecke, dienst.verbindung);
+    await neu.goto("http://127.0.0.1:17685/");
+    await cOeffnen(neu);
+    await feld(neu, 0, "Andere Übung");
+    await neu.getByText("Handystand übertragen", {exact:true}).click();
+    await neu.getByText("Unterschiedliche Eingaben").waitFor();
+    await neu.evaluate(() => window.dispatchEvent(new Event("focus")));
+    assert.equal(await neu.locator("#heimTitel").innerText(), "Unterschiedliche Eingaben");
+    await neu.evaluate(() => {
+      const key = "fitmit90-clip-ordner";
+      const fremd = JSON.parse(localStorage.getItem(key));
+      fremd.fingerabdruck = "f".repeat(64);
+      localStorage.setItem(key, JSON.stringify(fremd));
+    });
+    await neu.click("#heimAndere");
+    await neu.getByText("Abgleich pausiert").waitFor();
+    assert.equal(await pool(neu), "Andere Übung");
+    assert.equal(aktuell().pool[0], "Offline geändert");
+    assert.ok(await neu.locator("#heimAndere").isHidden());
+    console.log("OK Erstkonflikt bleibt bei Fokuswechsel, alte Antwort bei anderer Kopplung gesperrt");
   } catch (e) {
     console.error(fehler);
     for (const seite of [pc, handy]) if (seite) console.error(await seite.locator("main").innerText().catch(() => ""));
