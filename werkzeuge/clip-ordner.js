@@ -1,4 +1,4 @@
-/** Stellt ausschließlich den Clip-Ordner für das gekoppelte Handy bereit. */
+/** Stellt Clips und auf Wunsch den Trainingsabgleich für das gekoppelte Handy bereit. */
 const { createHash, randomBytes, timingSafeEqual, X509Certificate } = require("node:crypto");
 const { spawnSync } = require("node:child_process");
 const { createSocket } = require("node:dgram");
@@ -46,7 +46,9 @@ function privateSchnittstellen() {
     s.family === "IPv4" && !s.internal && s.cidr && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(s.address));
 }
 
-function clipOrdnerStarten({ wurzel = WURZEL, port = PORT, lokalTesten = false, beiAbruf = () => {} } = {}) {
+function clipOrdnerStarten({
+  wurzel = WURZEL, port = PORT, lokalTesten = false, beiAbruf = () => {}, beiAbgleich,
+} = {}) {
   const ordner = path.join(wurzel, "Clips Exercises");
   fs.mkdirSync(ordner, { recursive: true });
   const schnittstellen = lokalTesten ? [] : privateSchnittstellen();
@@ -101,18 +103,13 @@ function clipOrdnerStarten({ wurzel = WURZEL, port = PORT, lokalTesten = false, 
     }
   }
 
-  const erwartet = Buffer.from("Bearer " + lokal.verbindung.token);
-  const server = https.createServer(lokal.tls, async (anfrage, antwort) => {
-    antwort.setHeader("Cache-Control", "no-store");
-    const token = Buffer.from(anfrage.headers.authorization || "");
-    const adresse = anfrage.socket.remoteAddress;
-    if (!adresse || !freigabe.check(adresse) || token.length !== erwartet.length || !timingSafeEqual(token, erwartet)) {
-      return antwort.writeHead(403).end();
-    }
+  async function clipAbrufen(anfrage, antwort) {
     if (anfrage.method !== "GET") return antwort.writeHead(405).end();
     try {
       if (anfrage.url === "/liste") {
-        const eintraege = await liste();
+        const clips = await liste();
+        // Im Heimnetz-Modus bestimmt der Plan, welche Felder belegt sind.
+        const eintraege = beiAbgleich ? clips.map(c => ({ ...c, nurClips: true })) : clips;
         antwort.once("finish", () => beiAbruf({ art: "liste", clips: eintraege }));
         return antwort.writeHead(200, { "Content-Type": "application/json; charset=utf-8" }).end(JSON.stringify(eintraege));
       }
@@ -123,6 +120,20 @@ function clipOrdnerStarten({ wurzel = WURZEL, port = PORT, lokalTesten = false, 
       if (!antwort.headersSent) antwort.writeHead(fehler.code === "ENOENT" ? 404 : 500);
       antwort.end();
     }
+  }
+
+  const erwartet = Buffer.from("Bearer " + lokal.verbindung.token);
+  const server = https.createServer(lokal.tls, (anfrage, antwort) => {
+    antwort.setHeader("Cache-Control", "no-store");
+    const token = Buffer.from(anfrage.headers.authorization || "");
+    const adresse = anfrage.socket.remoteAddress;
+    if (!adresse || !freigabe.check(adresse) || token.length !== erwartet.length || !timingSafeEqual(token, erwartet)) {
+      return antwort.writeHead(403).end();
+    }
+    if (beiAbgleich && anfrage.method === "POST" && anfrage.url === "/abgleich") {
+      return beiAbgleich(anfrage, antwort);
+    }
+    return clipAbrufen(anfrage, antwort);
   });
   // Eine neue PC-IP kann das Handy im Heimnetz finden. Der Suchruf enthält
   // keinen Zugangsschlüssel. Auch danach prüft das Handy das TLS-Zertifikat.
@@ -156,7 +167,7 @@ function clipOrdnerStarten({ wurzel = WURZEL, port = PORT, lokalTesten = false, 
     server.on("close", () => clearInterval(netzPruefen));
   }
   server.listen(port, lokalTesten ? "127.0.0.1" : "0.0.0.0");
-  return { server, liste, ordner, adressen, ...lokal };
+  return { server, liste, clipAbrufen, ordner, adressen, ...lokal };
 }
 
 module.exports = { clipOrdnerStarten };

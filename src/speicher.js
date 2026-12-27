@@ -1,5 +1,5 @@
 /**
- * Speicher von Fit mit 90 — alles in IndexedDB auf dem Gerät, nichts geht ins Netz.
+ * Lokaler Speicher von Fit mit 90. Der optionale Abgleich teilt nur den Trainingsplan.
  *
  *   zustand  — ein Datensatz "app": gewählte Einheit, Übungswahl, Sätze, Häkchen,
  *              Plyo-Namen, Kettlebell-Pool und die heutige Kettlebell-Reihenfolge
@@ -54,12 +54,16 @@ async function transaktion(speicher, modus, arbeit) {
 export const clipSchluessel = name => String(name ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 
 export const zustand = {
-  async lesen() {
-    const eintrag = await transaktion("zustand", "readonly", s => anfrage(s.get("app")));
-    return eintrag?.wert ?? null;
+  async laden() {
+    return transaktion("zustand", "readonly", s => anfrage(s.get("app")));
   },
-  schreiben(wert) {
-    return transaktion("zustand", "readwrite", s => anfrage(s.put({ id: "app", wert })));
+  async lesen() {
+    return (await this.laden())?.wert ?? null;
+  },
+  schreiben(wert, abgleich) {
+    // Änderungen und zugehörige Vergleichsbasis müssen gemeinsam auf der Platte landen.
+    const daten = structuredClone({ id: "app", wert, abgleich });
+    return transaktion("zustand", "readwrite", s => anfrage(s.put(daten)));
   },
 };
 

@@ -12,7 +12,7 @@
  * Sonst behalten bereits installierte Geräte den alten Stand.
  */
 
-const VERSION = "v20";
+const VERSION = "v21";
 const CACHE = `fitness-${VERSION}`;
 
 // Alles, was die App zum Starten braucht. Relative Pfade, damit es auch in einem
@@ -22,6 +22,8 @@ const SCHALE = [
   "./index.html",
   "./manifest.webmanifest",
   "./src/app.js",
+  "./src/plan.js",
+  "./src/heimnetz.js",
   "./src/speicher.js",
   "./src/clip-ordner.js",
   "./src/dienst.js",
@@ -69,7 +71,7 @@ self.addEventListener("fetch", ev => {
       try {
         const antwort = await fetch(anfrage);
         const cache = await caches.open(CACHE);
-        cache.put(anfrage, antwort.clone());
+        if (antwort.ok) cache.put(anfrage, antwort.clone());
         return antwort;
       } catch {
         return (await caches.match(anfrage))

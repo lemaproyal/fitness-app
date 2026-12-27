@@ -1,7 +1,7 @@
 {
   "name": "Fit mit 90",
   "short_name": "Fit mit 90",
-  "description": "Trainingsplan A/B/C mit Übungsclips. Alle Daten bleiben auf dem Gerät.",
+  "description": "Trainingsplan A/B/C mit Übungsclips und optionalem Abgleich im Heimnetz.",
   "lang": "de",
   "dir": "ltr",
   "start_url": "./",

@@ -2,13 +2,17 @@ const VERBINDUNG = "fitmit90-clip-ordner";
 const ABSCHNITT = 512 * 1024;
 const HEX64 = /^[a-f0-9]{64}$/;
 const bruecke = window.FitnessClipOrdner;
+// Alte APKs können nur Clips abholen. Kein Probe-Schreibzugriff zur Erkennung.
+const heimnetz = window.FitnessHeimnetz;
 let naechsteId = 0;
 const offeneAuftraege = new Map();
 
-if (bruecke) bruecke.onmessage = ereignis => {
+function empfangen(ereignis) {
   const antwort = JSON.parse(ereignis.data);
   offeneAuftraege.get(antwort.id)?.(antwort);
-};
+}
+if (bruecke) bruecke.onmessage = empfangen;
+if (heimnetz) heimnetz.onmessage = empfangen;
 
 function auftrag(aktion, verbindung, felder) {
   const id = ++naechsteId;
@@ -27,7 +31,8 @@ function auftrag(aktion, verbindung, felder) {
       else fehler(new Error(antwort.fehler));
     });
     try {
-      bruecke.postMessage(JSON.stringify({ id, aktion, verbindung, ...felder }));
+      const kanal = aktion === "abgleich" ? heimnetz : bruecke;
+      kanal.postMessage(JSON.stringify({ id, aktion, verbindung, ...felder }));
     } catch (e) {
       aufraeumen();
       fehler(e);
@@ -49,6 +54,7 @@ function verbindungPruefen(wert) {
 
 export const pcClips = {
   verfuegbar: typeof bruecke?.postMessage === "function",
+  abgleichMoeglich: typeof heimnetz?.postMessage === "function",
   verbindung() {
     try {
       return verbindungPruefen(JSON.parse(localStorage.getItem(VERBINDUNG)));
@@ -69,14 +75,21 @@ export const pcClips = {
     localStorage.setItem(VERBINDUNG, JSON.stringify(verbindung));
     return { verbindung, liste };
   },
+  async abgleichen(anfrage) {
+    if (!this.abgleichMoeglich) throw new Error("Für den Abgleich bitte die Android-App aktualisieren.");
+    const verbindung = this.verbindung();
+    if (!verbindung) throw new Error("Zuerst unter „PC-Clips“ den PC verbinden.");
+    if (new TextEncoder().encode(JSON.stringify(anfrage)).length > 32 * 1024) {
+      throw new Error("Der Trainingsstand ist zu groß.");
+    }
+    const { adresse, ergebnis } = await auftrag("abgleich", verbindung, { anfrage });
+    if (!nochGekoppelt(verbindung)) throw new Error("PC-Verbindung wurde gewechselt.");
+    adresseMerken(verbindung, adresse);
+    return ergebnis;
+  },
   async liste(verbindung) {
     const { adresse, dateien } = await auftrag("liste", verbindung);
-    if (verbindung.adressen[0] !== adresse) {
-      verbindung.adressen = [adresse, ...verbindung.adressen.filter(wert => wert !== adresse)].slice(0, 8);
-      if (this.verbindung()?.token === verbindung.token) {
-        localStorage.setItem(VERBINDUNG, JSON.stringify(verbindung));
-      }
-    }
+    adresseMerken(verbindung, adresse);
     return { adresse, dateien: dateien.filter(clip =>
       HEX64.test(clip?.id) && typeof clip.dateiname === "string" && typeof clip.typ === "string"
       && clip.typ.startsWith("video/") && Number.isSafeInteger(clip.groesse) && clip.groesse > 0) };
@@ -94,3 +107,16 @@ export const pcClips = {
     return new File(teile, clip.dateiname, { type: clip.typ });
   },
 };
+
+function nochGekoppelt(verbindung) {
+  const aktuell = pcClips.verbindung();
+  return aktuell?.token === verbindung.token && aktuell?.fingerabdruck === verbindung.fingerabdruck;
+}
+
+function adresseMerken(verbindung, adresse) {
+  if (verbindung.adressen[0] === adresse) return;
+  verbindung.adressen = [adresse, ...verbindung.adressen.filter(wert => wert !== adresse)].slice(0, 8);
+  if (nochGekoppelt(verbindung)) {
+    localStorage.setItem(VERBINDUNG, JSON.stringify(verbindung));
+  }
+}

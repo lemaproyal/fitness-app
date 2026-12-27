@@ -1,0 +1,83 @@
+// ------------------------------------------------------------------ Plan
+
+export const RICHTWERT = 15;
+const ruecken = ["Stange am Seilzug", "Klimmzugmaschine", "Rudern am Seilzug"];
+const brust = ["Seilzug am Stuhl", "Butterfly auf der Schrägbank"];
+const beine = ["Beinpresse", "Bosu Ball", "Pistol Squat", "Schlitten schieben"];
+const schulter = [
+  "Face Pull", "Farmer’s Walk mit zwei Kettlebells",
+  "Rudern am Seilzug mit körpernahen Ellenbogen", "Vorgebeugtes Seitheben über Kreuz am Seilzug",
+];
+export const PLAN = {
+  A: {
+    titel: "Beine & Rücken",
+    zeilen: [
+      { gruppe: "Beine", optionen: ["Langhantel-Kniebeuge"], saetze: 3, haupt: true, fest: true },
+      { gruppe: "Rücken", optionen: ruecken, saetze: 3, haupt: true },
+      { gruppe: "Beine · Ergänzung", optionen: beine, saetze: 3 },
+      { gruppe: "Rücken · Ergänzung", optionen: ruecken, wahl: 2, saetze: 2 },
+      { gruppe: "Bizeps", optionen: ["Konzentrationscurls"], saetze: 2 },
+    ],
+  },
+  B: {
+    titel: "Brust & Schulter",
+    zeilen: [
+      { gruppe: "Brust", optionen: brust, saetze: 3, haupt: true },
+      { gruppe: "Schulter", optionen: schulter, saetze: 3, haupt: true },
+      { gruppe: "Beine", optionen: beine, saetze: 2 },
+      { gruppe: "Trizeps", optionen: ["Trizeps am Kabelturm", "Seilzug mit Seil", "Seilzug mit Stange"], saetze: 3, haupt: true },
+      { gruppe: "Griff und Tragen", optionen: ["Farmer’s Walk mit zwei Kettlebells"], saetze: 2 },
+    ],
+  },
+};
+export const KRAFTTAGE = ["A", "B"];
+export const KRAFTNAMEN = Object.values(PLAN).flatMap(tag => tag.zeilen.flatMap(zeile => zeile.optionen));
+
+// --------------------------------------------------------------- Zustand
+
+/** Baut aus dem Gespeicherten einen gültigen Zustand; Unpassendes fällt auf die Vorgabe zurück. */
+function zeilenFormen(tag, gespeichert) {
+  return PLAN[tag].zeilen.map((zeile, i) => {
+    const alt = gespeichert?.[i];
+    const altWahl = zeile.optionen.indexOf(alt?.name);
+    const wahl = altWahl >= 0 ? altWahl : zeile.wahl ?? 0;
+    const minimum = zeile.fest ? 1 : 0;
+    const saetze = Number.isInteger(alt?.saetze) && alt.saetze >= minimum && alt.saetze <= RICHTWERT
+      ? alt.saetze : zeile.saetze;
+    const erledigt = Array.from({ length: saetze }, (_, s) => altWahl >= 0 && alt.erledigt?.[s] === true);
+    return { name: zeile.optionen[wahl], saetze, erledigt };
+  });
+}
+
+const namenKopieren = (alt, anzahl) => Array.from({ length: anzahl }, (_, i) =>
+  typeof alt?.[i] === "string" ? alt[i].slice(0, 80) : "");
+
+export function zustandLesen(q) {
+  const reihenfolge = Array.isArray(q?.reihenfolge) ? q.reihenfolge : [];
+  return {
+    tag: ["A", "B", "C"].includes(q?.tag) ? q.tag : "A",
+    einheiten: Object.fromEntries(KRAFTTAGE.map(t => [t, zeilenFormen(t, q?.einheiten?.[t])])),
+    plyo: namenKopieren(q?.plyo, 6),
+    pool: namenKopieren(q?.pool, 10),
+    reihenfolge: [...new Set(reihenfolge.filter(i => Number.isInteger(i) && i >= 0 && i < 10))],
+  };
+}
+
+/** Nur Trainingsdaten teilen. Welcher Tab offen ist, entscheidet jedes Gerät selbst. */
+export function trainingsplan({ einheiten, plyo, pool, reihenfolge }) {
+  return { einheiten, plyo, pool, reihenfolge };
+}
+
+export function gleich(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object"
+      || Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length
+    && keys.every(k => Object.hasOwn(b, k) && gleich(a[k], b[k]));
+}
+
+/** Für den Abgleich keine stillen Korrekturen und keine zusätzlichen Felder zulassen. */
+export function istPlan(wert) {
+  return gleich(wert, trainingsplan(zustandLesen(wert)));
+}

@@ -231,8 +231,8 @@ js "const f = document.createElement('iframe');
     document.body.append(f); return true" > /dev/null || fehler "YouTube-iframe ließ sich nicht einfügen"
 sleep 10
 bild "3-youtube"
-erwarte "Brücke im YouTube-iframe nicht sichtbar" \
-  "$(js 'return typeof window.FitnessAndroid' "$YOUTUBE_HERKUNFT")" '"undefined"'
+erwarte "Brücken im YouTube-iframe nicht sichtbar" \
+  "$(js 'return !window.FitnessAndroid && !window.FitnessHeimnetz' "$YOUTUBE_HERKUNFT")" "true"
 
 schritt "7. Dateiauswahl für den Import"
 js 'document.querySelector("#uebungen [data-clip]").click();
@@ -314,7 +314,7 @@ node -e '
   const path = require("node:path");
   const wurzel = process.argv[1];
   fs.writeFileSync(path.join(wurzel, "Clips Exercises", "Poly Local Hop.mp4"), Buffer.alloc(600000, 42));
-  require("./werkzeuge/clip-ordner").clipOrdnerStarten({ wurzel, lokalTesten: true });
+  require("./werkzeuge/heimnetz").heimnetzStarten({ wurzel, lokalTesten: true });
 ' "$clip_temp" > "$AUS/clip-server.log" 2>&1 &
 clip_server_pid=$!
 node server.js > "$AUS/server.log" 2>&1 &
@@ -349,7 +349,7 @@ erwarte "Verbindung importiert Clip einschließlich des letzten Abschnitts" "$(j
   const eintrag = await db.clips.holen('Poly Local Hop');
   const bytes = eintrag && new Uint8Array(await eintrag.blob.arrayBuffer());
   return bytes?.length === 600000 && bytes.every(b => b === 42) &&
-    document.querySelector('#plyo input').value === 'Poly Local Hop' &&
+    document.querySelector('#plyo input').value === '' &&
     document.querySelector('#pcClipsListe li button').textContent === 'Poly Local Hop';
 ")" "true"
 bild "10-pc-clip-uebernommen"
@@ -368,6 +368,33 @@ erwarte "Neuer Clip ohne weiteren Import-Klick" "$(js '
     await new Promise(r => setTimeout(r, 100));
   }
   return false;
+')" "true"
+
+schritt "15. Trainingsstand über den gekoppelten PC austauschen"
+erwarte "Handystand übertragen und wieder gelesen, veraltete Änderung verworfen" "$(js '
+  const { pcClips } = await import("./src/clip-ordner.js");
+  if (!pcClips.abgleichMoeglich) return false;
+  document.querySelector(".satzgruppe button").click();
+  document.querySelector("[data-tag=C]").click();
+  const feld = document.querySelectorAll("#pool input")[2];
+  feld.value = "KB Übung";
+  feld.dispatchEvent(new Event("change"));
+  document.getElementById("c-wahl").value = "2";
+  document.getElementById("c-hinzufuegen").click();
+  const start = document.getElementById("heimStart");
+  for (let i = 0; i < 50 && start.hidden; i++) await new Promise(r => setTimeout(r, 100));
+  if (start.hidden || start.textContent !== "Handystand übertragen") return false;
+  start.click();
+  for (let i = 0; i < 100 && start.disabled; i++) await new Promise(r => setTimeout(r, 100));
+  const erster = await pcClips.abgleichen({basis: null, stand: null});
+  const gelesen = await pcClips.abgleichen({basis: null, stand: null});
+  if (!erster.basis || gelesen.basis !== erster.basis || gelesen.stand.pool[2] !== "KB Übung"
+      || gelesen.stand.reihenfolge[0] !== 2 || !gelesen.stand.einheiten.A[0].erledigt[0]) return false;
+  const stand = gelesen.stand;
+  stand.pool[2] = "KB Änderung";
+  const zweiter = await pcClips.abgleichen({basis: erster.basis, stand});
+  const alt = await pcClips.abgleichen({basis: erster.basis, stand: erster.stand});
+  return zweiter.basis !== erster.basis && alt.basis === zweiter.basis && alt.stand.pool[2] === "KB Änderung";
 ')" "true"
 
 schritt "ALLE PRÜFUNGEN BESTANDEN"

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#27553c">
-<meta name="description" content="Fit mit 90 — Trainingsplan A/B/C mit Übungsclips, alles auf dem Gerät.">
+<meta name="description" content="Fit mit 90 — Trainingsplan A/B/C mit Übungsclips und optionalem Abgleich im Heimnetz.">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icons/icon-192.png">
 <link rel="apple-touch-icon" href="./icons/icon-192.png">
@@ -35,6 +35,19 @@
   h2 { font-size: 22px; font-weight: 600; letter-spacing: -.02em; }
   .kopf { padding: 4px 2px 15px; }
   .pc-clip-knopf { margin-top: 8px; }
+  .heimnetz {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px;
+    margin-bottom: 12px; padding: 10px 12px; background: var(--auswahl);
+    border-radius: 12px; font-size: 14px;
+  }
+  .heimnetz > div:first-child { flex: 1 1 215px; }
+  .heimnetz strong { display: block; color: var(--akzent); }
+  .heimnetz p { overflow-wrap: anywhere; white-space: pre-line; }
+  .heimnetz > div:last-child { display: flex; gap: 7px; flex-wrap: wrap; }
+  .heimnetz a { color: var(--akzent); font-weight: 600; }
+  .heimnetz.konflikt { border: 2px solid var(--akzent); }
+  #heimInfo { margin-top: 8px; font-size: 14px; }
+  #heimInfo a { color: var(--akzent); }
   .pc-clip-liste { padding-left: 21px; }
   .pc-clip-liste li { margin-block: 6px; }
   .pc-clip-liste button { text-align: left; overflow-wrap: anywhere; }
@@ -156,8 +169,24 @@
     <h1>Fit mit 90</h1>
     <p>Trainingsplan A/B/C · Clips liegen auf dem Gerät</p>
     <button type="button" class="pc-clip-knopf" id="pcClipsOeffnen" hidden>PC-Clips</button>
+    <details id="heimInfo" hidden>
+      <summary>Mit dem Handy synchronisieren</summary>
+      <p>Diese Webversion speichert nur in diesem Browser. Starte am PC „Fit mit 90 im Heimnetz.bat“.
+        Für den Abgleich nutze das <a href="http://127.0.0.1:5175/" rel="noreferrer" target="_blank">lokale Trainingsfenster</a>.</p>
+    </details>
   </header>
 
+  <section class="heimnetz" id="heimnetz" aria-label="Heimnetz" hidden>
+    <div>
+      <strong id="heimTitel">Heimnetz</strong>
+      <p id="heimStatus" role="status"></p>
+    </div>
+    <div>
+      <button type="button" id="heimStart" class="aktion">Jetzt synchronisieren</button>
+      <button type="button" id="heimAndere" hidden>PC-Stand verwenden</button>
+    </div>
+  </section>
+  <div id="training">
   <nav class="einheiten" aria-label="Trainingseinheit">
     <button type="button" data-tag="A" aria-pressed="true">A <span>Beine &amp; Rücken</span></button>
     <button type="button" data-tag="B" aria-pressed="false">B <span>Brust &amp; Schulter</span></button>
@@ -215,6 +244,7 @@
     </details>
   </section>
 
+  </div>
   <div class="hinweis" id="hinweis" hidden></div>
 </main>
 

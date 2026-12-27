@@ -1,0 +1,200 @@
+/**
+ * UI-Prüfung mit Playwright und zwei isolierten Profilen. Nur die native
+ * Android-Brücke ist nachgebildet. Der PC-Dienst läuft mit eigenem Testordner.
+ * Aufruf im Projekt mit installiertem Playwright und Edge:
+ * node werkzeuge/heimnetz-browser.cjs [Ausgabeordner]
+ */
+const { chromium } = require("playwright");
+const { strict: assert } = require("node:assert");
+const { spawn } = require("node:child_process");
+const { once } = require("node:events");
+const fs = require("node:fs");
+const path = require("node:path");
+const os = require("node:os");
+const https = require("node:https");
+const { heimnetzStarten } = require("./heimnetz.js");
+
+async function pruefen() {
+  const wurzel = fs.mkdtempSync(path.join(os.tmpdir(), "fit90-browser-"));
+  const dienst = await heimnetzStarten({ wurzel, lokalTesten: true });
+  const test = spawn(process.execPath, ["server.js"], { windowsHide: true,
+    env: { ...process.env, PORT: "17685" }, cwd: path.join(__dirname, "..") });
+  let browser, offline = false;
+  const privat = f => path.join(wurzel, ".clip-ordner", f);
+  const datei = f => JSON.parse(fs.readFileSync(privat(f), "utf8"));
+  const aktuell = () => datei("training.json").stand;
+  const ca = fs.readFileSync(privat("pc-cert.pem"));
+  const beispiel = "KB Seitstütz";
+  const clip = path.join(wurzel, "Clips Exercises", beispiel + ".mp4");
+  fs.writeFileSync(clip, Buffer.alloc(610000, 42));
+  fs.utimesSync(clip, 5, 5);
+  const ziel = process.argv[2];
+  const fehler = [];
+  async function bild(seite, dateiname) {
+    if (ziel) await seite.screenshot({ path: path.join(ziel, dateiname + ".png"), fullPage: true });
+    assert.ok(await seite.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  }
+  async function warten(pruefung, hinweis) {
+    for (let i = 0; i < 120; i++) {
+      if (await pruefung()) return;
+      await new Promise(fertig => setTimeout(fertig, 100));
+    }
+    throw new Error(hinweis);
+  }
+  async function anfrage({ id, aktion, verbindung, anfrage, clip, start }) {
+    if (offline) return { id, ok: false, fehler: "Kein Netz" };
+    const pfad = aktion === "abgleich" ? "/abgleich" : aktion === "liste" ? "/liste" : "/clip/" + clip + "/" + start;
+    const req = https.request({
+      host: "127.0.0.1", port: verbindung.port, path: pfad, ca, servername: "Fit-mit-90-Clip-Ordner",
+      method: aktion === "abgleich" ? "POST" : "GET",
+      headers: { authorization: "Bearer " + verbindung.token, "content-type": "application/json" },
+    });
+    const rueckgabe = once(req, "response");
+    req.end(JSON.stringify(anfrage));
+    const [antwort] = await rueckgabe;
+    assert.equal(antwort.statusCode, 200);
+    const teile = [];
+    for await (const teil of antwort) teile.push(teil);
+    const daten = Buffer.concat(teile);
+    const rueck = { id, ok: true, adresse: "127.0.0.1" };
+    if (aktion === "abgleich") rueck.ergebnis = JSON.parse(daten);
+    if (aktion === "liste") rueck.dateien = JSON.parse(daten);
+    if (aktion === "abschnitt") rueck.daten = daten.toString("base64");
+    return rueck;
+  }
+  async function feld(seite, i, name) {
+    const eingabe = seite.locator("#pool input").nth(i);
+    await eingabe.fill(name);
+    await eingabe.press("Tab");
+  }
+  const pool = (seite, i = 0) => seite.locator("#pool input").nth(i).inputValue();
+  const cOeffnen = async seite => {
+    await seite.locator("[data-tag=C]").click();
+    await seite.locator("#kettlebell summary").click();
+  };
+  let pc, handy;
+  try {
+    await once(test.stdout, "data");
+    browser = await chromium.launch({ channel: "msedge", headless: true });
+    const kontext = await browser.newContext({ viewport: { width: 1000, height: 850 } });
+    pc = await kontext.newPage();
+    handy = await browser.newPage({ viewport: { width: 375, height: 812 } });
+    for (const seite of [pc, handy]) {
+      seite.setDefaultTimeout(7500);
+      seite.on("pageerror", e => fehler.push(e.message));
+    }
+    await pc.goto(dienst.adresse);
+    await pc.getByText("Warte auf dein Handy").waitFor();
+    assert.ok(await pc.locator("#training").isHidden());
+    await bild(pc, "pc-wartet");
+    await handy.exposeFunction("testAnfrage", anfrage);
+    await handy.addInitScript(verbindung => {
+      window.FitnessAndroid = {};
+      function bruecke() {
+        return { async postMessage(daten) {
+          this.onmessage({ data: JSON.stringify(await window.testAnfrage(JSON.parse(daten))) });
+        } };
+      }
+      window.FitnessHeimnetz = bruecke();
+      window.FitnessClipOrdner = bruecke();
+      localStorage.setItem("fitmit90-clip-ordner", JSON.stringify(verbindung));
+    }, dienst.verbindung);
+    await handy.goto("http://127.0.0.1:17685/");
+    await handy.getByText("Noch kein Handystand").waitFor();
+    await handy.locator(".satzgruppe button").first().click();
+    await cOeffnen(handy);
+    await feld(handy, 0, beispiel);
+    await feld(handy, 3, "KB Test");
+    await handy.selectOption("#c-wahl", "3");
+    await handy.click("#c-hinzufuegen");
+    await handy.selectOption("#c-wahl", "0");
+    await handy.click("#c-hinzufuegen");
+    await handy.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+    await handy.reload();
+    await handy.getByText("Handystand übertragen", { exact: true }).waitFor();
+    assert.equal(await pool(handy), beispiel);
+    assert.ok(!fs.existsSync(privat("training.json")));
+    await bild(handy, "handy-start");
+    await handy.click("#heimStart");
+    await pc.locator("#training").waitFor();
+    assert.equal(aktuell().pool[0], beispiel);
+    assert.deepEqual(aktuell().reihenfolge, [3, 0]);
+    assert.ok(aktuell().einheiten.A[0].erledigt[0]);
+    assert.equal(await pc.locator(".satzgruppe button").first().getAttribute("aria-pressed"), "true");
+    await cOeffnen(pc);
+    assert.equal(await pool(pc), beispiel);
+    assert.deepEqual(await pc.locator("#c-liste li span").allTextContents(), ["KB Test", beispiel]);
+    await pc.locator("#pool button.da").first().waitFor();
+    await pc.getByText("Heimnetz · gespeichert").waitFor();
+    assert.equal(await pc.evaluate(async () => (await (await import("./src/speicher.js")).clips.holen("KB Seitstütz")).blob.size), 610000);
+    await bild(pc, "pc-training-c");
+    console.log("OK Erststand vom Handy, Häkchen, Reihenfolge, PC-Clip in zwei Abschnitten");
+    const zweite = await pc.context().newPage();
+    await zweite.goto(dienst.adresse);
+    await zweite.getByText(/schon in einem anderen Fenster/).waitFor();
+    await zweite.close();
+    await feld(pc, 4, "KB Ergänzung");
+    await pc.click("[data-tag=B]");
+    await pc.locator("#uebungen select").first().selectOption({ index: 1 });
+    await pc.locator("#uebungen input").first().fill("4");
+    await pc.click("#plyo-bereich summary");
+    await pc.locator("#plyo input").first().fill("Test Hop");
+    await pc.locator("#plyo input").first().press("Tab");
+    await warten(() => aktuell().plyo[0] === "Test Hop", "PC-Eingaben nicht gesendet");
+    await warten(async () => (await pool(handy, 4)) === "KB Ergänzung", "automatischer Abruf fehlte");
+    await handy.click("[data-tag=B]");
+    assert.equal(await handy.locator("#uebungen input").first().inputValue(), "4");
+    assert.equal(await handy.locator("#uebungen select").first().inputValue(), await pc.locator("#uebungen select").first().inputValue());
+    assert.equal(await handy.locator("#plyo input").first().inputValue(), "Test Hop");
+    console.log("OK Zweites Fenster gesperrt, PC an Handy automatisch, Auswahl, Sätze und Plyo");
+    await handy.click("[data-tag=C]");
+    await handy.click("#kettlebell summary");
+    offline = true;
+    await handy.context().setOffline(true);
+    await feld(handy, 0, "Offline geändert");
+    await handy.click("#heimStart");
+    await handy.getByText("Kein Abgleich").waitFor();
+    await handy.reload();
+    await handy.locator("#training").waitFor();
+    assert.equal(await pool(handy), "Offline geändert");
+    await pc.click("[data-tag=C]");
+    await feld(pc, 1, "Parallel am PC");
+    await warten(() => aktuell().pool[1] === "Parallel am PC", "PC während Offline-Zeit");
+    offline = false;
+    await handy.context().setOffline(false);
+    await handy.click("#heimStart");
+    await warten(() => aktuell().pool[0] === "Offline geändert", "Offline-Änderung nicht übernommen");
+    await warten(async () => await pool(pc) === "Offline geändert", "PC zeigt alten Stand");
+    assert.equal(await pool(handy, 1), "Parallel am PC");
+    console.log("OK Offline-Neustart, getrennte Eingaben automatisch zusammengeführt");
+    offline = true;
+    await handy.click("#kettlebell summary");
+    await feld(handy, 3, "Variante Handy");
+    await feld(pc, 3, "Variante PC");
+    await warten(() => aktuell().pool[3] === "Variante PC", "PC für Konflikttest");
+    offline = false;
+    await handy.click("#heimStart");
+    await handy.getByText("Unterschiedliche Eingaben").waitFor();
+    await bild(handy, "handy-konflikt");
+    assert.equal(aktuell().pool[3], "Variante PC");
+    assert.equal(await pool(handy, 3), "Variante Handy");
+    await handy.getByText("Handy behalten", { exact: true }).click();
+    await warten(() => aktuell().pool[3] === "Variante Handy", "Konfliktentscheidung nicht übernommen");
+    assert.equal(datei("training-erster-stand.json").stand.pool[3], "KB Test");
+    await pc.reload();
+    await warten(async () => await pool(pc, 3) === "Variante Handy", "Neustart am PC");
+    assert.deepEqual(fehler, []);
+    console.log("OK Konflikt in derselben Übung, Entscheidung für Handy, Erstkopie unverändert, PC-Neustart");
+  } catch (e) {
+    console.error(fehler);
+    for (const seite of [pc, handy]) if (seite) console.error(await seite.locator("main").innerText().catch(() => ""));
+    throw e;
+  } finally {
+    await browser?.close();
+    test.kill();
+    await dienst.beenden();
+    fs.rmSync(wurzel, { recursive: true, force: true });
+  }
+}
+
+pruefen().catch(e => { console.error(e); process.exitCode = 1; });

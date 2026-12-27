@@ -17,6 +17,7 @@ import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
@@ -40,18 +41,25 @@ import javax.net.ssl.SSLSocketFactory;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509TrustManager;
 
-/** Ruft Clips ausschließlich über die mit der Verbindungsdatei gekoppelte PC-Adresse ab. */
+/** Clips und Trainingsstand ausschließlich mit dem gekoppelten PC austauschen. */
 final class ClipOrdnerBruecke implements WebViewCompat.WebMessageListener {
     private static final String HEX64 = "[a-f0-9]{64}";
     private static final int ABSCHNITT = 512 * 1024;
+    private static final int MAX_ABGLEICH = 32 * 1024;
     private static final ExecutorService NETZ = Executors.newSingleThreadExecutor();
+    private final boolean nurAbgleich;
+
+    private ClipOrdnerBruecke(boolean nurAbgleich) {
+        this.nurAbgleich = nurAbgleich;
+    }
 
     static void anmelden(WebView webView) {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return;
         Set<String> herkuenfte = new HashSet<>();
         herkuenfte.add("https://" + MainActivity.APP_HOST);
         if (BuildConfig.DEBUG) herkuenfte.add("http://localhost:5173");
-        WebViewCompat.addWebMessageListener(webView, "FitnessClipOrdner", herkuenfte, new ClipOrdnerBruecke());
+        WebViewCompat.addWebMessageListener(webView, "FitnessClipOrdner", herkuenfte, new ClipOrdnerBruecke(false));
+        WebViewCompat.addWebMessageListener(webView, "FitnessHeimnetz", herkuenfte, new ClipOrdnerBruecke(true));
     }
 
     @Override
@@ -60,16 +68,21 @@ final class ClipOrdnerBruecke implements WebViewCompat.WebMessageListener {
                               @NonNull JavaScriptReplyProxy rueckruf) {
         if (!istHauptseite || nachricht.getType() != WebMessageCompat.TYPE_STRING) return;
         String text = nachricht.getData();
-        if (text == null || text.length() > 8192) return;
+        if (text == null || text.length() > 8192 + (nurAbgleich ? MAX_ABGLEICH : 0)) return;
         NETZ.execute(() -> {
             try {
                 JSONObject auftrag = new JSONObject(text);
                 JSONObject antwort = new JSONObject().put("id", auftrag.getInt("id"));
                 try {
+                    if (nurAbgleich != "abgleich".equals(auftrag.getString("aktion"))) {
+                        throw new IOException("Falscher Kanal");
+                    }
                     ausfuehren(auftrag, antwort);
                     antwort.put("ok", true);
                 } catch (IOException | GeneralSecurityException | JSONException e) {
-                    antwort.put("fehler", "PC-Clip-Ordner nicht erreichbar. Ist der PC im selben WLAN und der Clip-Ordner gestartet?");
+                    antwort.put("fehler", nurAbgleich
+                            ? "Abgleich fehlgeschlagen. Läuft der Heimnetz-Abgleich auf dem PC?"
+                            : "PC-Clip-Ordner nicht erreichbar. Ist der PC im selben WLAN und der Clip-Ordner gestartet?");
                 }
                 ansicht.post(() -> rueckruf.postMessage(antwort.toString()));
             } catch (JSONException ungueltig) {
@@ -88,36 +101,47 @@ final class ClipOrdnerBruecke implements WebViewCompat.WebMessageListener {
             throw new IOException("Ungültige Verbindung");
         }
         SSLSocketFactory ssl = sichererSocket(fingerabdruck);
-        if ("liste".equals(auftrag.getString("aktion"))) {
+        String aktion = auftrag.getString("aktion");
+        if ("liste".equals(aktion) || "abgleich".equals(aktion)) {
+            byte[] anfrage = null;
+            if ("abgleich".equals(aktion)) {
+                anfrage = auftrag.getJSONObject("anfrage").toString().getBytes(StandardCharsets.UTF_8);
+                if (anfrage.length > MAX_ABGLEICH) throw new IOException("Abgleich zu groß");
+            }
             JSONArray adressen = verbindung.getJSONArray("adressen");
             for (int i = 0; i < Math.min(adressen.length(), 8); i++) {
                 String adresse = adressen.getString(i);
                 if (!privateAdresse(adresse)) continue;
                 try {
-                    listeAbrufen(antwort, adresse, port, token, ssl);
+                    pcAnfragen(antwort, adresse, port, token, ssl, anfrage);
                     return;
                 } catch (IOException nichtErreichbar) {
                     // Weitere Schnittstelle des PCs versuchen.
                 }
             }
             String adresse = pcImHeimnetzFinden(fingerabdruck, port);
-            listeAbrufen(antwort, adresse, port, token, ssl);
+            pcAnfragen(antwort, adresse, port, token, ssl, anfrage);
             return;
         }
         String adresse = auftrag.getString("adresse");
         String clip = auftrag.getString("clip");
         long start = auftrag.getLong("start");
-        if (!"abschnitt".equals(auftrag.getString("aktion")) || !privateAdresse(adresse)
+        if (!"abschnitt".equals(aktion) || !privateAdresse(adresse)
                 || !clip.matches(HEX64) || start < 0) throw new IOException("Ungültiger Clip-Abruf");
-        byte[] daten = abrufen(adresse, port, token, ssl, "/clip/" + clip + "/" + start, ABSCHNITT);
+        byte[] daten = abrufen(adresse, port, token, ssl, "/clip/" + clip + "/" + start, ABSCHNITT, null);
         antwort.put("daten", Base64.encodeToString(daten, Base64.NO_WRAP));
     }
 
-    private static void listeAbrufen(JSONObject antwort, String adresse, int port,
-                                    String token, SSLSocketFactory ssl) throws IOException, JSONException {
-        byte[] liste = abrufen(adresse, port, token, ssl, "/liste", 2 * 1024 * 1024);
-        antwort.put("dateien", new JSONArray(new String(liste, StandardCharsets.UTF_8)))
-                .put("adresse", adresse);
+    private static void pcAnfragen(JSONObject antwort, String adresse, int port, String token,
+                                   SSLSocketFactory ssl, byte[] anfrage) throws IOException, JSONException {
+        if (anfrage == null) {
+            byte[] liste = abrufen(adresse, port, token, ssl, "/liste", 2 * 1024 * 1024, null);
+            antwort.put("dateien", new JSONArray(new String(liste, StandardCharsets.UTF_8)));
+        } else {
+            byte[] daten = abrufen(adresse, port, token, ssl, "/abgleich", MAX_ABGLEICH, anfrage);
+            antwort.put("ergebnis", new JSONObject(new String(daten, StandardCharsets.UTF_8)));
+        }
+        antwort.put("adresse", adresse);
     }
 
     private static String pcImHeimnetzFinden(String fingerabdruck, int port) throws IOException {
@@ -149,7 +173,7 @@ final class ClipOrdnerBruecke implements WebViewCompat.WebMessageListener {
     }
 
     private static byte[] abrufen(String adresse, int port, String token, SSLSocketFactory ssl,
-                                 String pfad, int grenze) throws IOException {
+                                 String pfad, int grenze, byte[] anfrage) throws IOException {
         URL url = new URL("https", adresse, port, pfad);
         HttpsURLConnection verbindung = (HttpsURLConnection) url.openConnection(Proxy.NO_PROXY);
         verbindung.setSSLSocketFactory(ssl);
@@ -160,6 +184,15 @@ final class ClipOrdnerBruecke implements WebViewCompat.WebMessageListener {
         verbindung.setReadTimeout(4000);
         verbindung.setRequestProperty("Authorization", "Bearer " + token);
         try {
+            if (anfrage != null) {
+                verbindung.setRequestMethod("POST");
+                verbindung.setDoOutput(true);
+                verbindung.setRequestProperty("Content-Type", "application/json");
+                verbindung.setFixedLengthStreamingMode(anfrage.length);
+                try (OutputStream ausgang = verbindung.getOutputStream()) {
+                    ausgang.write(anfrage);
+                }
+            }
             if (verbindung.getResponseCode() != 200) throw new IOException("Abruf fehlgeschlagen");
             try (InputStream eingang = verbindung.getInputStream();
                  ByteArrayOutputStream ausgang = new ByteArrayOutputStream()) {
