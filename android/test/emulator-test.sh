@@ -392,9 +392,12 @@ erwarte "Handystand übertragen und wieder gelesen, veraltete Änderung verworfe
       || gelesen.stand.reihenfolge[0] !== 2 || !gelesen.stand.einheiten.A[0].erledigt[0]) return false;
   const stand = gelesen.stand;
   stand.pool[2] = "KB Änderung";
-  const zweiter = await pcClips.abgleichen({basis: erster.basis, stand});
+  const auftrag = crypto.randomUUID();
+  const zweiter = await pcClips.abgleichen({basis: erster.basis, stand, auftrag});
+  const erneut = await pcClips.abgleichen({basis: erster.basis, stand, auftrag});
   const alt = await pcClips.abgleichen({basis: erster.basis, stand: erster.stand});
-  return zweiter.basis !== erster.basis && alt.basis === zweiter.basis && alt.stand.pool[2] === "KB Änderung";
+  return zweiter.bestaetigt && erneut.bestaetigt && erneut.basis === zweiter.basis &&
+    zweiter.basis !== erster.basis && alt.basis === zweiter.basis && alt.stand.pool[2] === "KB Änderung";
 ')" "true"
 
 schritt "ALLE PRÜFUNGEN BESTANDEN"

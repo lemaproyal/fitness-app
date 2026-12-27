@@ -210,6 +210,42 @@ async function pruefen() {
     await warten(() => !aktuell().einheiten.A[0].erledigt[1], "Rücknahme nach verlorener Bestätigung fehlt");
     assert.equal(await haken.getAttribute("aria-pressed"), "false");
     console.log("OK Antwortverlust nach Schreiben, Offline-Rücknahme und Neustart");
+    // Umgekehrter Fall. Ein neuer PC-Stand kann wie die ursprüngliche Basis
+    // aussehen, weil am PC genau derselbe Haken wieder abgewählt wurde.
+    await pc.click("[data-tag=A]");
+    const amPC = pc.locator(".satzgruppe button").nth(1);
+    await warten(async () => await amPC.getAttribute("aria-pressed") === "false", "PC-Haken noch aktiv");
+    antwortVerlieren = true;
+    await haken.click();
+    await handy.getByText("Kein Abgleich").waitFor();
+    await warten(async () => await amPC.getAttribute("aria-pressed") === "true", "PC hat Haken nicht empfangen");
+    await amPC.click();
+    await warten(() => !aktuell().einheiten.A[0].erledigt[1], "PC-Rücknahme nicht gespeichert");
+    offline = false;
+    await handy.reload();
+    await handy.getByText("Heimnetz · gespeichert").waitFor();
+    assert.equal(await haken.getAttribute("aria-pressed"), "false", "PC-Rücknahme vom Handy überschrieben");
+    assert.equal(aktuell().einheiten.A[0].erledigt[1], false);
+    console.log("OK Antwortverlust, Rücknahme am PC und Handy-Neustart");
+    // Der PC setzt inzwischen denselben Haken unabhängig vom fehlgeschlagenen
+    // Versuch am Handy. Die Rücknahme darf ihn nicht automatisch löschen.
+    offline = true;
+    await haken.click();
+    await handy.getByText("Kein Abgleich").waitFor();
+    await haken.click();
+    await handy.click("#heimStart");
+    await handy.getByText("Kein Abgleich").waitFor();
+    await amPC.click();
+    await warten(() => aktuell().einheiten.A[0].erledigt[1], "Unabhängiger Haken am PC fehlt");
+    offline = false;
+    await handy.reload();
+    await handy.getByText("Unterschiedliche Eingaben").waitFor();
+    assert.equal(await haken.getAttribute("aria-pressed"), "false");
+    assert.equal(aktuell().einheiten.A[0].erledigt[1], true);
+    await handy.click("#heimAndere");
+    await handy.getByText("Heimnetz · gespeichert").waitFor();
+    assert.equal(await haken.getAttribute("aria-pressed"), "true");
+    console.log("OK unabhängiger PC-Haken ist keine Schreibbestätigung, Konflikt zugunsten PC geklärt");
     const neu = await browser.newPage();
     neu.setDefaultTimeout(7500);
     await neu.exposeFunction("testAnfrage", anfrage);

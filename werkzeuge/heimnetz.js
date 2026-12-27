@@ -19,6 +19,13 @@ function gueltig(wert) {
     && (wert.stand === null || istPlan(wert.stand));
 }
 
+function gueltigeAnfrage(daten) {
+  if (!daten || typeof daten !== "object") return false;
+  const { auftrag, ...inhalt } = daten;
+  return gueltig(inhalt) && (auftrag === undefined ||
+    (inhalt.stand !== null && typeof auftrag === "string" && UUID.test(auftrag)));
+}
+
 function sichern(datei, daten) {
   const tmp = datei + "." + randomUUID() + ".tmp";
   try {
@@ -41,7 +48,11 @@ function speicher(wurzel) {
     }
     // Eine fehlende oder beschädigte Bestandsdatei ist kein leerer PC.
     const alt = JSON.parse(fs.readFileSync(datei, "utf8"));
-    if (!gueltig(alt) || !alt.basis || !alt.stand || !fs.existsSync(erste)) {
+    const { bestaetigungen = {}, ...daten } = alt;
+    if (!gueltig(daten) || !daten.basis || !daten.stand || !fs.existsSync(erste)
+        || !bestaetigungen || typeof bestaetigungen !== "object" || Array.isArray(bestaetigungen)
+        || !Object.entries(bestaetigungen).every(([seite, id]) =>
+          ["browser", "handy"].includes(seite) && typeof id === "string" && UUID.test(id))) {
       throw new Error("Unvollständiger Trainingsstand");
     }
     return alt;
@@ -49,16 +60,28 @@ function speicher(wurzel) {
 
   // Kein await zwischen Lesen, Versionsprüfung und Ersetzen der kleinen JSON-Datei.
   // Beide Server verwenden denselben Prozess. Bei Konflikten entscheidet der Client.
-  return function abgleichen({ basis, stand }, handy) {
+  return function abgleichen({ basis, stand, auftrag }, handy) {
     const alt = lesen();
-    if (stand === null || basis !== alt.basis || (!basis && !handy) || isDeepStrictEqual(stand, alt.stand)) {
-      return alt;
+    // Jede Seite hat höchstens einen offenen Schreibauftrag. Die jeweils andere
+    // Seite darf dessen Bestätigung auch bei mehreren Änderungen nicht verdrängen.
+    const seite = handy ? "handy" : "browser";
+    const bekannt = !!auftrag && alt.bestaetigungen?.[seite] === auftrag;
+    if (bekannt || stand === null || basis !== alt.basis || (!basis && !handy) || isDeepStrictEqual(stand, alt.stand)) {
+      const antwort = { basis: alt.basis, stand: alt.stand };
+      if (auftrag) antwort.bestaetigt = bekannt;
+      return antwort;
     }
     const neu = { basis: randomUUID(), stand };
+    if (auftrag || alt.bestaetigungen) {
+      neu.bestaetigungen = { ...alt.bestaetigungen };
+      if (auftrag) neu.bestaetigungen[seite] = auftrag;
+    }
     if (alt.stand) sichern(vorher, alt);
     else sichern(erste, neu);
     sichern(datei, neu);
-    return neu;
+    const antwort = { basis: neu.basis, stand };
+    if (auftrag) antwort.bestaetigt = true;
+    return antwort;
   };
 }
 
@@ -77,7 +100,7 @@ function abgleichAnfrage(abgleichen, handy) {
         teile.push(teil);
       }
       daten = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(teile)));
-      if (!gueltig(daten)) return antwort.writeHead(400).end();
+      if (!gueltigeAnfrage(daten)) return antwort.writeHead(400).end();
     } catch {
       return antwort.writeHead(400).end();
     }

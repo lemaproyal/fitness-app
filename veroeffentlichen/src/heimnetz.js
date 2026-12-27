@@ -176,18 +176,23 @@ export function heimnetzEinrichten({ handy, daten, lesen, anwenden, speichern, b
       // Vor dem ersten Netzbyte auch den Auftrag sichern. Nach einem Abbruch
       // bleibt die alte Versionsnummer erhalten. Sie verhindert doppeltes Schreiben.
       if (!basis?.versuch && (basis ? !gleich(hier, basis.stand) : !amPC)) {
-        basis = { basis: basis?.basis ?? null, stand: basis?.stand ?? null, pc, versuch: hier };
+        basis = { basis: basis?.basis ?? null, stand: basis?.stand ?? null,
+          pc, versuch: hier, auftrag: crypto.randomUUID() };
         await sichern();
         if (schreibfehler || pc !== verbinden()) return;
       }
       const anfrage = { basis: basis?.basis ?? null, stand: basis?.versuch ?? null };
+      if (basis?.auftrag) anfrage.auftrag = basis.auftrag;
       const antwort = konflikt?.antwort ?? (amPC ? await (await lokal("/abgleich", anfrage)).json()
         : await handy.abgleichen(anfrage));
       if (pc !== verbinden()) return;
       if (antwort?.basis === null && antwort.stand === null && !basis && amPC) return wartend();
       if (!istVersion(antwort)) throw new Error("Keine gültige Antwort");
-      if (gleich(antwort.stand, hier) || gleich(antwort.stand, basis?.versuch)) {
-        // Auch wenn inzwischen weitergetippt wurde, ist der versandte Stand bestätigt.
+      const bestaetigt = basis?.versuch && antwort.bestaetigt === true;
+      // Gleiche Werte allein sind keine Quittung. Die Gegenseite könnte
+      // unabhängig denselben Satz abgehakt haben, während wir offline waren.
+      if ((gleich(antwort.stand, hier) && gleich(hier, stand()))
+          || (bestaetigt && gleich(antwort.stand, basis.versuch))) {
         if (basis?.versuch || basis?.basis !== antwort.basis) await uebernehmen(antwort, stand(), pc);
         else anzeigen("Heimnetz · gespeichert", "PC-Stand aktuell.");
         return;
@@ -197,7 +202,11 @@ export function heimnetzEinrichten({ handy, daten, lesen, anwenden, speichern, b
         return;
       }
       let ergebnis;
-      if (basis?.stand) {
+      if (bestaetigt) {
+        // Der PC hat den Auftrag bereits ausgeführt und danach weitergearbeitet.
+        // Die bestätigte Eingabe ist die letzte gemeinsame Vergleichsbasis.
+        ergebnis = vereinen(basis.versuch, hier, antwort.stand, auswahl);
+      } else if (basis?.stand) {
         ergebnis = vereinen(basis.stand, hier, antwort.stand, auswahl, basis.versuch);
       } else if (amPC && !gespeichert) {
         ergebnis = { plan: antwort.stand, konflikte: [] };

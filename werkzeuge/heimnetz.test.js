@@ -7,6 +7,7 @@ const path = require("node:path");
 const https = require("node:https");
 const http = require("node:http");
 const { once } = require("node:events");
+const { randomUUID } = require("node:crypto");
 const { heimnetzStarten } = require("./heimnetz.js");
 const { clipOrdnerStarten } = require("./clip-ordner.js");
 const { trainingsplan, zustandLesen } = require("../src/plan.js");
@@ -87,6 +88,24 @@ test("Konkurrierende Änderungen erhalten denselben bestätigten Stand", async t
   assert.notEqual(a.basis, basis);
   assert.deepEqual(a, b);
   assert.deepEqual(await pc(leer), a);
+});
+
+test("Bestätigung überlebt Folgeänderungen der Gegenseite und Dienstneustart", async t => {
+  const wurzel = testOrdner(t);
+  const dienst = await pruefstand(t, wurzel);
+  const start = await dienst.handy({ ...leer, stand: beispiel("Start") });
+  const auftrag = { basis: start.basis, stand: beispiel("Handy"), auftrag: randomUUID() };
+  const quittung = await dienst.handy(auftrag);
+  assert.equal(quittung.bestaetigt, true);
+  const pc = await dienst.pc({ basis: quittung.basis, stand: beispiel("PC"), auftrag: randomUUID() });
+  const zurueck = await dienst.pc({ basis: pc.basis, stand: start.stand, auftrag: randomUUID() });
+  await dienst.beenden();
+  const neu = await pruefstand(t, wurzel);
+  assert.deepEqual(await neu.handy(auftrag), zurueck);
+  assert.deepEqual(await neu.handy({ ...auftrag, auftrag: randomUUID() }), { ...zurueck, bestaetigt: false });
+  assert.deepEqual(await neu.pc(auftrag), { ...zurueck, bestaetigt: false });
+  await neu.handy({ ...auftrag, auftrag: "ungueltig" }, 400);
+  await neu.pc({ ...leer, auftrag: randomUUID() }, 400);
 });
 
 test("Unbefugte, unvollständige und übergroße Anfragen ändern keine Daten", async t => {
