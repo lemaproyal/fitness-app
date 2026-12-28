@@ -606,15 +606,9 @@ function melden(text) {
   meldungsUhr = setTimeout(() => $("meldung").classList.remove("an"), 2600);
 }
 
-function hinweisZeigen(text, knopfText, beiKlick) {
+function hinweisZeigen(text) {
   const el = $("hinweis");
-  el.replaceChildren(element("div", "", text));
-  if (knopfText) {
-    const b = element("button", "aktion", knopfText);
-    b.type = "button";
-    b.addEventListener("click", beiKlick);
-    el.append(b);
-  }
+  el.textContent = text;
   el.hidden = false;
 }
 
@@ -662,9 +656,7 @@ $("clipName").addEventListener("keydown", ev => {
   if (ev.key === "Enter") { ev.preventDefault(); clipUebernehmen(); }
 });
 
-if (!amPC) serviceWorkerAnmelden({
-  beiUpdate: uebernehmen => hinweisZeigen("Neue Fassung verfügbar.", "Jetzt aktualisieren", uebernehmen),
-});
+if (!amPC) serviceWorkerAnmelden();
 if (!inAndroidApp()) dauerhaftSpeichern().catch(() => {});
 
 async function starten() {

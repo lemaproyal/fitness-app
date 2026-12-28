@@ -12,7 +12,7 @@
  * Sonst behalten bereits installierte Geräte den alten Stand.
  */
 
-const VERSION = "v22";
+const VERSION = "v23";
 const CACHE = `fitness-${VERSION}`;
 
 // Alles, was die App zum Starten braucht. Relative Pfade, damit es auch in einem
@@ -21,6 +21,7 @@ const SCHALE = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
+  "./src/start.js",
   "./src/app.js",
   "./src/plan.js",
   "./src/heimnetz.js",
@@ -35,12 +36,9 @@ const SCHALE = [
 self.addEventListener("install", ev => {
   ev.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    // Einzeln statt addAll: Eine fehlende Datei soll nicht die ganze
-    // Installation scheitern lassen.
-    await Promise.all(SCHALE.map(pfad =>
-      cache.add(new Request(pfad, { cache: "reload" }))
-        .catch(fehler => console.warn("[sw] nicht zwischengespeichert:", pfad, fehler.message))
-    ));
+    // Nur vollständige Fassungen aktivieren. Bei einem Abbruch bleibt die
+    // bisherige Version samt Offline-Dateien für den nächsten Start erhalten.
+    await cache.addAll(SCHALE.map(pfad => new Request(pfad, { cache: "reload" })));
     await self.skipWaiting();
   })());
 });
@@ -60,44 +58,9 @@ self.addEventListener("fetch", ev => {
 
   const adresse = new URL(anfrage.url);
 
-  // Fremde Adressen (YouTube) nie zwischenspeichern — sie brauchen ohnehin Netz
-  // und würden den Speicher unnötig füllen.
-  if (adresse.origin !== self.location.origin) return;
-
-  // Seitenaufrufe: erst das Netz fragen, damit Aktualisierungen sofort ankommen,
-  // und nur bei fehlender Verbindung auf die Kopie zurückfallen.
-  if (anfrage.mode === "navigate") {
-    ev.respondWith((async () => {
-      try {
-        const antwort = await fetch(anfrage);
-        const cache = await caches.open(CACHE);
-        if (antwort.ok) cache.put(anfrage, antwort.clone());
-        return antwort;
-      } catch {
-        return (await caches.match(anfrage))
-          ?? (await caches.match("./index.html"))
-          ?? new Response("Offline und nicht zwischengespeichert.", {
-               status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } });
-      }
-    })());
-    return;
-  }
-
-  // Alles andere: sofort aus dem Zwischenspeicher liefern und im Hintergrund
-  // erneuern. Startet schnell, bleibt trotzdem aktuell.
-  ev.respondWith((async () => {
-    const zwischenspeicher = await caches.match(anfrage);
-    const ausDemNetz = fetch(anfrage).then(async antwort => {
-      if (antwort.ok) (await caches.open(CACHE)).put(anfrage, antwort.clone());
-      return antwort;
-    }).catch(() => null);
-
-    return zwischenspeicher ?? await ausDemNetz
-      ?? new Response("", { status: 504 });
-  })());
-});
-
-// Erlaubt der Seite, ein bereitstehendes Update sofort zu übernehmen.
-self.addEventListener("message", ev => {
-  if (ev.data === "uebernehmen") self.skipWaiting();
+  if (!adresse.href.startsWith(self.registration.scope)) return;
+  // HTML und Module immer zusammen aus der aktiven Fassung ausliefern.
+  // Der Browser prüft sw.js unabhängig davon auf Veröffentlichungen.
+  ev.respondWith(caches.match(anfrage, { cacheName: CACHE, ignoreSearch: true })
+    .then(treffer => treffer ?? fetch(anfrage)));
 });

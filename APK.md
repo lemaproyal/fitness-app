@@ -5,8 +5,9 @@ Die APK zeigt dieselbe App wie die Web-Version, speichert die Daten aber im
 nicht mehr. Weg sind die Daten nur, wenn die App deinstalliert wird oder in den
 Android-Einstellungen bei der App „Speicher leeren“ getippt wird.
 
-Den Programmcode holt die APK von GitHub Pages. Änderungen lädst du also wie
-bisher zu GitHub hoch, die App holt sie sich selbst („Jetzt aktualisieren“).
+Den Programmcode holt die APK von GitHub Pages. Seit der Webversion `v23`
+(28.12.2026) übernimmt sie veröffentlichte Updates automatisch, sobald die
+Dateien vollständig geladen und Eingaben abgeschlossen sind.
 Eine neue APK braucht es nur, wenn sich im Ordner `android/` etwas ändert.
 
 **Die App nie deinstallieren** – das löscht ihre Daten. Eine neue APK wird

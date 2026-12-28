@@ -1,6 +1,6 @@
 # Fit mit 90 — Projektübersicht
 
-Alles Wesentliche aus der Entwicklung an einer Stelle. Stand 28.12.2026, Service-Worker-Version `v22`.
+Alles Wesentliche aus der Entwicklung an einer Stelle. Stand 28.12.2026, Service-Worker-Version `v23`.
 
 - **App:** https://lemaproyal.github.io/fitness-app/
 - **Code bei GitHub:** https://github.com/lemaproyal/fitness-app
@@ -21,6 +21,14 @@ Technisch läuft die App weiter im bestehenden Gerüst: eine **PWA** auf GitHub
 Pages, auf dem Handy über die **APK** als Hülle. Die APK lädt die Seite von
 GitHub Pages. Für Änderungen an der Android-Brücke wie den Heimnetz-Abgleich
 ist zusätzlich ein APK-Update erforderlich.
+
+Öffne die App über das gewohnte Lesezeichen. Seit `v23` sucht die Web-App beim
+Öffnen, beim Zurückkehren in den Vordergrund und nach Wiederherstellung der Verbindung
+nach einer veröffentlichten Fassung. Sobald alle Dateien da sind, lädt sie automatisch
+neu. Beende vorher laufende Eingaben, füge einen angefangenen Ausdauernamen hinzu
+oder leere das Feld und schließe offene Clip-Fenster. Offline bleibt die zuletzt
+vollständig installierte Fassung verfügbar. Die lokale Heimnetz-Seite lädt ihre
+Dateien weiterhin direkt vom PC.
 
 ---
 
@@ -164,7 +172,7 @@ Blockiert der Router solche lokalen Suchanfragen, kann die aktuelle
 | `src/app.js`, `src/plan.js` | Bedienung, Clip-Fenster, Trainingsplan und Validierung |
 | `src/heimnetz.js`, `werkzeuge/heimnetz.js` | Abgleich, Konflikte, PC-Dienst und lokale Browserseite |
 | `src/speicher.js` | IndexedDB-Datenbank `fitmit90`: Zustand und Clips (siehe `DATENMODELL.md`) |
-| `src/dienst.js` | Service Worker anmelden, Updates melden, dauerhafte Speicherung anfordern |
+| `src/dienst.js`, `src/start.js` | Service Worker anmelden, Updates prüfen und nach dem Speichern übernehmen |
 | `sw.js` | Service Worker: Programmcode offline vorhalten |
 | `manifest.webmanifest` | Name „Fit mit 90“, Symbole, Vollbild |
 | `server.js` | Entwicklungsserver (nur am PC) |
@@ -192,6 +200,8 @@ mit Node.js 24 und OpenSSL aus Git für Windows. Die Tests verwenden ausschließ
 Wegwerfdaten. Mit `node --test werkzeuge/heimnetz.test.js` die Schnittstellen
 prüfen, mit `node werkzeuge/heimnetz-browser.cjs` die Oberfläche (Edge und
 Playwright erforderlich, Ports 5174, 5175 und 17685 frei halten).
+Mit `node werkzeuge/update-browser.cjs` den Wechsel von der alten Web-App auf
+die aktuelle Fassung sowie ausgefallene Downloads und Offline-Start prüfen.
 
 ### Code aufs Handy bringen
 
@@ -200,7 +210,7 @@ Playwright erforderlich, Ports 5174, 5175 und 17685 frei halten).
 3. Committen und `main` zu GitHub pushen. GitHub Pages liefert `main` aus der Wurzel aus
    (siehe `VEROEFFENTLICHEN.md`).
 4. `node werkzeuge/online-pruefen.js` bis „Aktuell“ erscheint
-5. Am Handy die App öffnen → `Jetzt aktualisieren`
+5. Die App öffnen. Die veröffentlichte Fassung wird automatisch übernommen.
 
 Eine Änderung unter `android/` startet zusätzlich den APK-Bau in GitHub Actions.
 
@@ -231,7 +241,7 @@ laufen. Der Preis sind Speicherplatz und die fehlende Sicherung (siehe §3).
 | Symptom | Ursache | Abhilfe |
 |---|---|---|
 | Änderung kommt am Handy nicht an | `VERSION` in `sw.js` nicht hochgezählt | Nummer erhöhen, neu pushen |
-| „Neue Fassung verfügbar“ erscheint nicht | App wird aus dem Hintergrund geholt, nicht neu geladen | App aus der Übersicht wischen und neu starten |
+| App bleibt auf dem alten Stand | Download unvollständig, Eingabe oder Dialog offen | Eingabe abschließen, Dialog schließen und App mit Internetverbindung erneut öffnen |
 | Clip-Knopf zeigt nach Umbenennen „+ Clip“ | Clips hängen am Namen | Clip neu zuordnen |
 | Clips weg | „Speicher leeren“ oder Deinstallation | Aus den Originalen neu zuordnen. **APK nie deinstallieren**, neue APK darüberlegen |
 

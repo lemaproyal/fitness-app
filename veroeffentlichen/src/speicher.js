@@ -63,7 +63,8 @@ export const zustand = {
   schreiben(wert, abgleich) {
     // Änderungen und zugehörige Vergleichsbasis müssen gemeinsam auf der Platte landen.
     const daten = structuredClone({ id: "app", wert, abgleich });
-    return transaktion("zustand", "readwrite", s => anfrage(s.put(daten)));
+    this.letzteSicherung = transaktion("zustand", "readwrite", s => anfrage(s.put(daten)));
+    return this.letzteSicherung;
   },
 };
 

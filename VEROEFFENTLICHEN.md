@@ -71,8 +71,11 @@ Die Clips liegen als Datei in der App und laufen ebenfalls offline.
 
    Ohne das behalten bereits installierte Geräte den alten Stand, weil der
    Service Worker seine gespeicherte Fassung bevorzugt.
-3. App am Handy öffnen. Sie meldet „Neue Fassung verfügbar" mit einem Knopf zum
-   Aktualisieren.
+3. Die App über die bisherige Adresse oder auf dem Handy öffnen. Seit `v23`
+   (28.12.2026) lädt sie nach einem vollständigen Update automatisch neu.
+   Eine noch geöffnete ältere Fassung bei Bedarf einmal neu öffnen.
+   Die letzte vollständige Fassung bleibt auch bei einem abgebrochenen Download
+   offline nutzbar.
 
 ## Daten zwischen Geräten
 

@@ -9,71 +9,24 @@
 /** Läuft die Seite in der Android-App (APK)? Die APK stellt dieses Objekt bereit. */
 export const inAndroidApp = () => "FitnessAndroid" in window;
 
-export function serviceWorkerAnmelden({ beiUpdate } = {}) {
-  if (!("serviceWorker" in navigator)) {
-    return Promise.resolve({ moeglich: false, grund: "Browser kennt keine Service Worker." });
-  }
-  if (!window.isSecureContext) {
-    return Promise.resolve({
-      moeglich: false,
-      grund: "Offline-Betrieb braucht https oder localhost — über die WLAN-Adresse geht er nicht.",
+export async function serviceWorkerAnmelden() {
+  if (!window.isSecureContext || !("serviceWorker" in navigator)) return;
+  try {
+    const anmeldung = await navigator.serviceWorker.register("./sw.js", {
+      scope: "./", updateViaCache: "none",
     });
-  }
-
-  return navigator.serviceWorker.register("./sw.js", { scope: "./" })
-    .then(anmeldung => {
-      // Hatte die Seite beim Start schon einen Controller, ist jede weitere
-      // Fassung eine Aktualisierung — sonst ist es die Erstinstallation, und
-      // dafür gibt es nichts zu melden.
-      const warSchonInstalliert = !!navigator.serviceWorker.controller;
-      let gemeldet = false;
-
-      function melden() {
-        if (gemeldet || !warSchonInstalliert || !beiUpdate) return;
-        gemeldet = true;
-        beiUpdate(() => {
-          // Der wartende Arbeiter soll sofort übernehmen; danach neu laden,
-          // damit die Seite den neuen Programmcode bekommt. Das Zeitlimit ist
-          // die Rückfallebene, falls niemand mehr wartet.
-          navigator.serviceWorker.addEventListener("controllerchange",
-            () => location.reload(), { once: true });
-          anmeldung.waiting?.postMessage("uebernehmen");
-          setTimeout(() => location.reload(), 1500);
-        });
+    const pruefen = () => {
+      if (!anmeldung.installing && navigator.onLine) {
+        anmeldung.update().catch(() => { /* Offline bleibt die installierte Fassung aktiv. */ });
       }
-
-      // Drei Wege führen zu einer neuen Fassung, und je nach Gerät greift ein
-      // anderer: eine, die beim Öffnen schon bereitsteht; eine, die gerade
-      // installiert wird; und eine, die sich bereits selbst übernommen hat.
-      if (anmeldung.waiting) melden();
-
-      anmeldung.addEventListener("updatefound", () => {
-        const neuer = anmeldung.installing;
-        neuer?.addEventListener("statechange", () => {
-          if (neuer.state === "installed" || neuer.state === "activated") melden();
-        });
-      });
-
-      navigator.serviceWorker.addEventListener("controllerchange", melden);
-
-      // Der entscheidende Punkt am Handy: Eine installierte App wird aus dem
-      // Hintergrund geholt statt neu geladen. Ohne Seitenaufruf fragt der
-      // Browser von sich aus nie nach einer neuen Fassung — dann bliebe das
-      // Handy beliebig lange auf dem alten Stand. Also selbst nachsehen, beim
-      // Start und jedes Mal, wenn die App wieder nach vorn kommt.
-      let zuletztGeprueft = 0;
-      const nachsehen = () => {
-        if (Date.now() - zuletztGeprueft < 30_000) return;
-        zuletztGeprueft = Date.now();
-        anmeldung.update().catch(() => { /* kein Netz — beim nächsten Mal */ });
-      };
-
-      nachsehen();
-      document.addEventListener("visibilitychange", () => { if (!document.hidden) nachsehen(); });
-
-      return { moeglich: true, anmeldung };
-    })
-    .catch(fehler => ({ moeglich: false, grund: fehler.message }));
+    };
+    if (anmeldung.active) pruefen();
+    window.addEventListener("online", pruefen);
+    window.addEventListener("pageshow", ev => { if (ev.persisted) pruefen(); });
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) pruefen(); });
+  } catch {
+    // Bei nicht verfügbarer Registrierung bleibt die geladene Seite benutzbar.
+  }
 }
 
 /**
