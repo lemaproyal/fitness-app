@@ -51,7 +51,7 @@
   .pc-clip-liste { padding-left: 21px; }
   .pc-clip-liste li { margin-block: 6px; }
   .pc-clip-liste button { text-align: left; overflow-wrap: anywhere; }
-  :is(.kopf p, .einheit-kopf p, .rollenname, .ablauf span, #c-leer, .hilfe) { color: var(--leise); }
+  :is(.kopf p, .einheit-kopf p, .rollenname, .ablauf span, #ausdauer-stand, #c-leer, .hilfe) { color: var(--leise); }
   :is(button, select, input) {
     font: inherit; color: inherit; background: var(--flaeche);
     border: 1px solid var(--linie); border-radius: 8px; min-height: 38px; padding: 6px 9px;
@@ -106,7 +106,9 @@
   .kettlebell-liste span { overflow-wrap: anywhere; flex: 1 1 auto; }
   #c-leer { margin: 10px 0; }
   #kettlebell details { margin-top: 12px; }
+  #ausdauer { padding: 8px 0; }
   #ausdauer > summary span { margin-left: 8px; font-size: 14px; font-weight: 400; }
+  #farmers-walk { margin-top: 8px; color: var(--akzent); background: var(--auswahl); }
   #ausdauer .wahl { margin: 8px 0 12px; }
   #ausdauer-liste { margin: 0 0 8px; padding: 0; list-style: none; }
   #ausdauer-liste li {
@@ -211,7 +213,8 @@
     <button type="button" data-tag="C" aria-pressed="false">C <span>Kettlebells</span></button>
   </nav>
 
-  <section id="kraft" class="bereich" aria-labelledby="schwerpunkt">
+  <div class="bereich">
+  <section id="kraft" aria-labelledby="schwerpunkt">
     <div class="einheit-kopf">
       <div>
         <h2 id="schwerpunkt">Beine &amp; Rücken</h2>
@@ -235,26 +238,10 @@
         <div id="plyo" class="felder"></div>
       </details>
       <div><strong>Rumpf</strong><span>ROM</span></div>
-      <details id="ausdauer">
-        <summary>Ausdauer <span id="ausdauer-stand" aria-live="polite"></span></summary>
-        <div class="wahl">
-          <label for="ausdauer-wahl">Übung auswählen oder neu eintragen</label>
-          <div>
-            <input id="ausdauer-wahl" list="ausdauer-optionen" placeholder="Übungsname" maxlength="80" autocomplete="off">
-            <button type="button" class="aktion" id="ausdauer-hinzufuegen">Hinzufügen</button>
-          </div>
-          <datalist id="ausdauer-optionen"></datalist>
-        </div>
-        <ol id="ausdauer-liste" aria-label="Deine Ausdauerübungen für heute"></ol>
-        <details>
-          <summary>Ausdauer-Pool bearbeiten</summary>
-          <div class="felder" id="ausdauer-pool"></div>
-        </details>
-      </details>
     </div>
   </section>
 
-  <section id="kettlebell" class="bereich" aria-labelledby="c-titel" hidden>
+  <section id="kettlebell" aria-labelledby="c-titel" hidden>
     <div class="einheit-kopf">
       <div>
         <h2 id="c-titel">Kettlebell-Ganzkörper</h2>
@@ -277,6 +264,25 @@
     </details>
   </section>
 
+  <details id="ausdauer">
+    <summary>Ausdauer <span id="ausdauer-stand" aria-live="polite"></span></summary>
+    <button type="button" id="farmers-walk" hidden>+ Farmer’s Walk</button>
+    <div class="wahl">
+      <label for="ausdauer-wahl">Übung auswählen oder neu eintragen</label>
+      <div>
+        <input id="ausdauer-wahl" list="ausdauer-optionen" placeholder="Übungsname" maxlength="80" autocomplete="off">
+        <button type="button" class="aktion" id="ausdauer-hinzufuegen">Hinzufügen</button>
+      </div>
+      <datalist id="ausdauer-optionen"></datalist>
+    </div>
+    <ol id="ausdauer-liste" aria-label="Deine Ausdauerübungen für heute"></ol>
+    <details>
+      <summary>Ausdauer-Pool bearbeiten</summary>
+      <div class="felder" id="ausdauer-pool"></div>
+    </details>
+    <button type="button" id="c-zuruecksetzen" class="zuruecksetzen" hidden>Häkchen zurücksetzen</button>
+  </details>
+  </div>
   </div>
   <div class="hinweis" id="hinweis" hidden></div>
 </main>

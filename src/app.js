@@ -9,7 +9,7 @@ import { zustand, clips, clipSchluessel, groesseText } from "./speicher.js";
 import { serviceWorkerAnmelden, dauerhaftSpeichern, inAndroidApp } from "./dienst.js";
 import { pcClips as handy } from "./clip-ordner.js";
 import { amPC, heimnetzEinrichten, lokaleClips } from "./heimnetz.js";
-import { PLAN, RICHTWERT, KRAFTNAMEN, KRAFTTAGE, zustandLesen, istPlan, trainingsplan } from "./plan.js";
+import { PLAN, RICHTWERT, KRAFTNAMEN, AUSDAUERTAGE, FARMERS_WALK, zustandLesen, istPlan, trainingsplan } from "./plan.js";
 
 const $ = id => document.getElementById(id);
 
@@ -158,7 +158,6 @@ function kraftZeichnen() {
     return reihe;
   }));
   summenZeigen();
-  ausdauerZeichnen();
 }
 
 // ------------------------------------------------- Freie Übungsnamen
@@ -200,14 +199,14 @@ function ausdauerPoolZeichnen() {
     if (name && ausdauer.pool.some((n, i) => i !== index && clipSchluessel(n) === clipSchluessel(name))) {
       return "Diese Übung steht schon im Ausdauer-Pool.";
     }
-    const tage = KRAFTTAGE.filter(tag => ausdauer[tag].some(e => e.index === index));
-    if (!name && tage.length) return "Entferne die Übung zuerst aus " + tage.join(" und ") + ".";
+    const tage = AUSDAUERTAGE.filter(tag => ausdauer[tag].some(e => e.index === index));
+    if (!name && tage.length) return "Entferne die Übung zuerst aus " + new Intl.ListFormat("de").format(tage) + ".";
   });
 }
 
-function ausdauerHinzufuegen() {
+function ausdauerHinzufuegen(vorschlag) {
   const feld = $("ausdauer-wahl");
-  const name = feld.value.trim();
+  const name = vorschlag ?? feld.value.trim();
   if (!name) return feld.focus();
   const { pool } = stand.ausdauer;
   const heute = stand.ausdauer[stand.tag];
@@ -224,7 +223,7 @@ function ausdauerHinzufuegen() {
     ausdauerZeichnen();
     sichern();
   }
-  feld.value = "";
+  if (!vorschlag) feld.value = "";
   $("ausdauer-liste").querySelectorAll("input").item(vorhanden < 0 ? heute.length - 1 : vorhanden).focus();
 }
 
@@ -234,12 +233,15 @@ function ausdauerStandZeigen() {
   const anzahl = heute.filter(e => e.erledigt).length;
   $("ausdauer-stand").textContent = heute.length
     ? (minuten ? minuten + " Min. · " : "") + anzahl + " von " + heute.length + " abgehakt"
-    : "20–30 Min. zum Schluss";
+    : stand.tag === "C" ? "Übung auswählen" : "20–30 Min. zum Schluss";
+  $("c-zuruecksetzen").hidden = stand.tag !== "C" || !anzahl;
 }
 
 function ausdauerZeichnen() {
   const { ausdauer, tag } = stand;
   const heute = ausdauer[tag];
+  $("farmers-walk").hidden = tag !== "C" || heute.some(e =>
+    clipSchluessel(ausdauer.pool[e.index]) === clipSchluessel(FARMERS_WALK));
   const frei = ausdauer.pool.filter((name, i) => name && !heute.some(e => e.index === i));
   $("ausdauer-optionen").replaceChildren(...frei.map(name => new Option(name, name)));
   $("ausdauer-liste").replaceChildren(...heute.map(eintrag => {
@@ -338,6 +340,7 @@ function tagZeichnen() {
   $("kettlebell").hidden = !$("kraft").hidden;
   if ($("kraft").hidden) kettlebellZeichnen();
   else kraftZeichnen();
+  ausdauerZeichnen();
 }
 
 function allesZeichnen() {
@@ -622,15 +625,18 @@ document.querySelectorAll("[data-tag]").forEach(b => b.addEventListener("click",
   sichern();
 }));
 
-$("btnZuruecksetzen").addEventListener("click", () => {
-  for (const z of stand.einheiten[stand.tag]) z.erledigt.fill(false);
+function hakenZuruecksetzen() {
+  for (const z of stand.einheiten[stand.tag] ?? []) z.erledigt.fill(false);
   for (const e of stand.ausdauer[stand.tag]) e.erledigt = false;
-  kraftZeichnen();
+  tagZeichnen();
   sichern();
   melden("Häkchen zurückgesetzt.");
-});
+}
 
-$("ausdauer-hinzufuegen").addEventListener("click", ausdauerHinzufuegen);
+$("btnZuruecksetzen").addEventListener("click", hakenZuruecksetzen);
+$("c-zuruecksetzen").addEventListener("click", hakenZuruecksetzen);
+$("farmers-walk").addEventListener("click", () => ausdauerHinzufuegen(FARMERS_WALK));
+$("ausdauer-hinzufuegen").addEventListener("click", () => ausdauerHinzufuegen());
 $("ausdauer-wahl").addEventListener("keydown", ev => {
   if (ev.key === "Enter" && !ev.isComposing) ausdauerHinzufuegen();
 });

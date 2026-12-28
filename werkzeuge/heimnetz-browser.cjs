@@ -16,7 +16,9 @@ const { heimnetzStarten } = require("./heimnetz.js");
 
 async function pruefen() {
   const wurzel = fs.mkdtempSync(path.join(os.tmpdir(), "fit90-browser-"));
-  const dienst = await heimnetzStarten({ wurzel, lokalTesten: true });
+  // Auch bei laufendem Heimnetz-Dienst ausschließlich die Testkopie ansprechen.
+  const dienst = await heimnetzStarten({ wurzel, lokalTesten: true, port: 0, browserPort: 0 });
+  const kopplung = { ...dienst.verbindung, port: 5174 };
   const test = spawn(process.execPath, ["server.js"], { windowsHide: true,
     env: { ...process.env, PORT: "17685" }, cwd: path.join(__dirname, "..") });
   let browser, offline = false, antwortVerlieren = false;
@@ -45,7 +47,7 @@ async function pruefen() {
     if (offline) return { id, ok: false, fehler: "Kein Netz" };
     const pfad = aktion === "abgleich" ? "/abgleich" : aktion === "liste" ? "/liste" : "/clip/" + clip + "/" + start;
     const req = https.request({
-      host: "127.0.0.1", port: verbindung.port, path: pfad, ca, servername: "Fit-mit-90-Clip-Ordner",
+      host: "127.0.0.1", port: dienst.server.address().port, path: pfad, ca, servername: "Fit-mit-90-Clip-Ordner",
       method: aktion === "abgleich" ? "POST" : "GET",
       headers: { authorization: "Bearer " + verbindung.token, "content-type": "application/json" },
     });
@@ -82,6 +84,11 @@ async function pruefen() {
     await once(test.stdout, "data");
     browser = await chromium.launch({ channel: "msedge", headless: true });
     const kontext = await browser.newContext({ viewport: { width: 1000, height: 850 } });
+    await kontext.route("**/src/heimnetz.js", async route => {
+      const response = await route.fetch();
+      const body = (await response.text()).replace("http://127.0.0.1:5175", new URL(dienst.adresse).origin);
+      await route.fulfill({ response, body });
+    });
     pc = await kontext.newPage();
     handy = await browser.newPage({ viewport: { width: 375, height: 812 } });
     for (const seite of [pc, handy]) {
@@ -104,7 +111,7 @@ async function pruefen() {
       window.FitnessClipOrdner = bruecke();
       localStorage.setItem("fitmit90-clip-ordner", JSON.stringify(verbindung));
     }
-    await handy.addInitScript(handyBruecke, dienst.verbindung);
+    await handy.addInitScript(handyBruecke, kopplung);
     await handy.goto("http://127.0.0.1:17685/");
     await handy.getByText("Noch kein Handystand").waitFor();
     await handy.locator(".satzgruppe button").first().click();
@@ -306,10 +313,48 @@ async function pruefen() {
     assert.equal(aktuell().ausdauer.pool[1], "SkiErg");
     assert.deepEqual(fehler, []);
     console.log("OK Ausdauer mit gemeinsamem Pool, getrennten Minuten und Haken, Offline-Neustart und Abgleich");
+    const walk = "Farmer’s Walk mit zwei Kettlebells";
+    const kb = aktuell().reihenfolge;
+    await pc.click("[data-tag=C]");
+    assert.equal(await dauer(pc).count(), 0);
+    await bild(pc, "pc-ausdauer-c-auswahl");
+    await pc.click("#farmers-walk");
+    assert.ok(await pc.locator("#farmers-walk").isHidden());
+    assert.equal(await pc.locator("#ausdauer-liste strong").innerText(), walk);
+    await dauer(pc).fill("6");
+    await fertig(pc).click();
+    await auswahl.fill("Rudergerät");
+    await auswahl.press("Enter");
+    await dauer(pc).last().fill("10");
+    // Bei laufender Eingabe wartet die App mit der Übernahme vom Handy.
+    await pc.click("h1");
+    await bild(pc, "pc-ausdauer-c");
+    await warten(() => aktuell().ausdauer.C?.[1]?.minuten === 10, "Ausdauer C fehlt am PC");
+    await handy.click("#heimStart");
+    await handy.click("[data-tag=C]");
+    await handy.getByText(walk, { exact: true }).filter({ visible: true }).first().waitFor();
+    assert.equal(await handy.locator("#ausdauer-stand").innerText(), "16 Min. · 1 von 2 abgehakt");
+    await bild(handy, "handy-ausdauer-c");
+    await handy.click("#c-zuruecksetzen");
+    assert.equal(await dauer(handy).first().inputValue(), "6");
+    await handy.getByRole("button", { name: "Rudergerät aus C entfernen" }).click();
+    await warten(() => aktuell().ausdauer.C?.length === 1 && !aktuell().ausdauer.C[0].erledigt,
+      "Rücksetzen und Entfernen in C fehlen am PC");
+    await warten(async () => await dauer(pc).count() === 1 &&
+      await fertig(pc).getAttribute("aria-pressed") === "false", "Abgleich C fehlt im Browser");
+    assert.deepEqual(aktuell().reihenfolge, kb);
+    assert.deepEqual(aktuell().ausdauer.A, [{ index: 0, minuten: 12, erledigt: false }]);
+    assert.deepEqual(aktuell().ausdauer.B, [{ index: 0, minuten: 15, erledigt: true }]);
+    await handy.reload();
+    await handy.click("#ausdauer > summary");
+    assert.equal(await dauer(handy).inputValue(), "6");
+    assert.equal(await handy.locator("#ausdauer-liste strong").innerText(), walk);
+    assert.deepEqual(fehler, []);
+    console.log("OK Farmer’s Walk in C, Minuten und Häkchen in beide Richtungen, Neustart, A/B und Kettlebells erhalten");
     const neu = await browser.newPage();
     neu.setDefaultTimeout(7500);
     await neu.exposeFunction("testAnfrage", anfrage);
-    await neu.addInitScript(handyBruecke, dienst.verbindung);
+    await neu.addInitScript(handyBruecke, kopplung);
     await neu.goto("http://127.0.0.1:17685/");
     await cOeffnen(neu);
     await feld(neu, 0, "Andere Übung");

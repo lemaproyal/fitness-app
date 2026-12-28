@@ -1,6 +1,6 @@
 # Fit mit 90 — Projektübersicht
 
-Alles Wesentliche aus der Entwicklung an einer Stelle. Stand 28.12.2026, Service-Worker-Version `v23`.
+Alles Wesentliche aus der Entwicklung an einer Stelle. Stand 28.12.2026, Service-Worker-Version `v24`.
 
 - **App:** https://lemaproyal.github.io/fitness-app/
 - **Code bei GitHub:** https://github.com/lemaproyal/fitness-app
@@ -52,19 +52,21 @@ und keinen neuen erfinden.
 - Es gibt bewusst **keine Gewichte, keinen Verlauf und keinen Export**. Das war die
   Entscheidung vom 28.11.2026: „nur wie die Vorschau“.
 
-### Ausdauer nach A und B
+### Ausdauer in A, B und C
 
-1. Unter **Rumpf** den Abschnitt **Ausdauer** aufklappen. Einen eigenen Übungsnamen
-   eingeben oder einen Eintrag aus den Vorschlägen wählen und **Hinzufügen** antippen.
+1. **Ausdauer** aufklappen, bei A und B unter **Rumpf**, bei C unter **Kettlebell-Pool bearbeiten**.
+   In C fügt **+ Farmer’s Walk** direkt „Farmer’s Walk mit zwei Kettlebells“ hinzu.
+   Für andere Übungen einen eigenen Namen eingeben oder einen Vorschlag wählen und **Hinzufügen** antippen.
    Neue Namen kommen automatisch in den gemeinsamen Pool mit zehn Plätzen.
 2. **Minuten** pro Übung eintragen und nach dem Training **Abhaken** antippen.
    Die Überschrift zeigt die Summe der eingetragenen Minuten und die Zahl der erledigten Übungen.
 3. **Entfernen** nimmt die Übung nur aus der aktuellen Einheit.
-   **Ausdauer-Pool bearbeiten** ändert die Namen für A und B. Um einen Namen ganz zu löschen,
+   **Ausdauer-Pool bearbeiten** ändert die Namen für A, B und C. Um einen Namen ganz zu löschen,
    vorher die Übung aus allen Einheiten entfernen, in denen sie ausgewählt ist.
 
-Auswahl, Reihenfolge, Dauer und Häkchen gelten jeweils für A oder B.
+Auswahl, Reihenfolge, Dauer und Häkchen gelten jeweils für die gewählte Einheit.
 **Häkchen zurücksetzen** setzt Kraft und Ausdauer der angezeigten Einheit zurück.
+In C erscheint der Knopf nach dem ersten Häkchen im Abschnitt **Ausdauer**.
 Die Übungen und Minuten bleiben erhalten. Die Minuten zählen nicht als Arbeitssätze.
 
 ---
@@ -92,8 +94,8 @@ Die Übungen und Minuten bleiben erhalten. Die Minuten zählen nicht als Arbeits
    Entscheidung nur die aufgeführten Unterschiede.
 
 Die App übernimmt Übungsauswahl, Sätze und Häkchen, Plyo, Kettlebell-Pool und Reihenfolge
-sowie Ausdauerübungen mit Minuten und Häkchen. Für die Ausdauer den Heimnetz-Dienst
-nach dem Update neu starten und auf beiden Geräten die Web-App ab `v22` verwenden.
+sowie Ausdauerübungen mit Minuten und Häkchen. Für Ausdauer in C den Heimnetz-Dienst
+nach dem Update neu starten und auf beiden Geräten die Web-App ab `v24` verwenden.
 Welcher Trainingstag gerade offen ist, entscheidet jedes Gerät selbst.
 Der PC lädt passende Clips aus dem lokalen Ordner. Der Hintergrunddienst überträgt
 Videos auf das Handy erst mit **Clips aufs Handy**. Die Übertragung kann wie bisher

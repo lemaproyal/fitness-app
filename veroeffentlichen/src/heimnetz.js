@@ -1,4 +1,4 @@
-import { ausdauerLesen, gleich, istPlan, KRAFTTAGE, trainingsplan, zustandLesen } from "./plan.js";
+import { AUSDAUERTAGE, ausdauerLesen, gleich, istPlan, KRAFTTAGE, trainingsplan, zustandLesen } from "./plan.js";
 
 export const amPC = globalThis.location?.origin === "http://127.0.0.1:5175";
 
@@ -38,32 +38,32 @@ function beschreiben(wert) {
   if (Array.isArray(wert)) return wert.map(i => i + 1).join(", ") || "leer";
   if ("minuten" in wert) return (wert.minuten === null ? "ohne Dauer" : wert.minuten + " Min.") +
     ", " + beschreiben(wert.erledigt);
-  if ("A" in wert) return (wert.name || "leer") + " · A " + beschreiben(wert.A) + " · B " + beschreiben(wert.B);
+  if ("A" in wert) return [wert.name || "leer", ...AUSDAUERTAGE.map(tag =>
+    tag + " " + beschreiben(wert[tag]))].join(" · ");
   return wert.name + " (" + wert.erledigt.filter(Boolean).length + "/" + wert.saetze + " Sätze)";
 }
 
 function ausdauerVereinen(plaene, feld) {
-  const staende = plaene.map(plan => plan.ausdauer ?? ausdauerLesen());
+  const staende = plaene.map(plan => ausdauerLesen(plan.ausdauer));
   const neu = ausdauerLesen();
   for (const index of neu.pool.keys()) {
     const plaetze = staende.map(s => ({
       name: s.pool[index],
-      A: s.A.find(e => e.index === index) ?? null,
-      B: s.B.find(e => e.index === index) ?? null,
+      ...Object.fromEntries(AUSDAUERTAGE.map(tag => [tag, s[tag].find(e => e.index === index) ?? null])),
     }));
-    // Beim Umbenennen gehören beide Tage zum Platz. Sonst könnten Häkchen
+    // Beim Umbenennen gehören alle Tage zum Platz. Sonst könnten Häkchen
     // oder Minuten der bisherigen Übung bei einer anderen Übung landen.
     const umbenannt = plaetze.some(p => p.name !== plaetze[0].name);
     const titel = "Ausdauer " + (index + 1);
     const platz = umbenannt ? feld(titel, ...plaetze) : plaetze[0];
     neu.pool[index] = platz.name;
-    for (const tag of KRAFTTAGE) {
+    for (const tag of AUSDAUERTAGE) {
       const eintrag = umbenannt ? platz[tag] :
         feld(tag + " · " + titel + " · " + platz.name, ...plaetze.map(p => p[tag]));
       if (eintrag) neu[tag].push(eintrag);
     }
   }
-  for (const tag of KRAFTTAGE) {
+  for (const tag of AUSDAUERTAGE) {
     const gewaehlt = new Set(neu[tag].map(e => e.index));
     const folgen = staende.map(s => s[tag].map(e => e.index).filter(i => gewaehlt.has(i)));
     const folge = feld(tag + " · Ausdauer-Reihenfolge", ...folgen);
@@ -88,7 +88,7 @@ export function vereinen(alt, hier, dort, auswahl, versuch = hier) {
     return auswahl === "pc" ? b : a;
   }
   const plan = { einheiten: {} };
-  for (const tag of ["A", "B"]) {
+  for (const tag of KRAFTTAGE) {
     plan.einheiten[tag] = hier.einheiten[tag].map((a, i) => {
       const basis = alt.einheiten[tag][i], b = dort.einheiten[tag][i];
       const gesendet = versuch.einheiten[tag][i];

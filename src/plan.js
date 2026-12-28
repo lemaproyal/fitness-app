@@ -1,11 +1,12 @@
 // ------------------------------------------------------------------ Plan
 
 export const RICHTWERT = 15;
+export const FARMERS_WALK = "Farmer’s Walk mit zwei Kettlebells";
 const ruecken = ["Stange am Seilzug", "Klimmzugmaschine", "Rudern am Seilzug"];
 const brust = ["Seilzug am Stuhl", "Butterfly auf der Schrägbank"];
 const beine = ["Beinpresse", "Bosu Ball", "Pistol Squat", "Schlitten schieben"];
 const schulter = [
-  "Face Pull", "Farmer’s Walk mit zwei Kettlebells",
+  "Face Pull", FARMERS_WALK,
   "Rudern am Seilzug mit körpernahen Ellenbogen", "Vorgebeugtes Seitheben über Kreuz am Seilzug",
 ];
 export const PLAN = {
@@ -26,11 +27,12 @@ export const PLAN = {
       { gruppe: "Schulter", optionen: schulter, saetze: 3, haupt: true },
       { gruppe: "Beine", optionen: beine, saetze: 2 },
       { gruppe: "Trizeps", optionen: ["Trizeps am Kabelturm", "Seilzug mit Seil", "Seilzug mit Stange"], saetze: 3, haupt: true },
-      { gruppe: "Griff und Tragen", optionen: ["Farmer’s Walk mit zwei Kettlebells"], saetze: 2 },
+      { gruppe: "Griff und Tragen", optionen: [FARMERS_WALK], saetze: 2 },
     ],
   },
 };
 export const KRAFTTAGE = ["A", "B"];
+export const AUSDAUERTAGE = [...KRAFTTAGE, "C"];
 export const KRAFTNAMEN = Object.values(PLAN).flatMap(tag => tag.zeilen.flatMap(zeile => zeile.optionen));
 
 // --------------------------------------------------------------- Zustand
@@ -54,8 +56,8 @@ const namenKopieren = (alt, anzahl) => Array.from({ length: anzahl }, (_, i) =>
 
 export function ausdauerLesen(alt) {
   const pool = namenKopieren(alt?.pool, 10).map(name => name.trim());
-  const ausdauer = { pool, A: [], B: [] };
-  for (const tag of KRAFTTAGE) {
+  const ausdauer = { pool, A: [], B: [], C: [] };
+  for (const tag of AUSDAUERTAGE) {
     if (!Array.isArray(alt?.[tag])) continue;
     const gewaehlt = new Set();
     for (const eintrag of alt[tag]) {
@@ -75,7 +77,7 @@ export function ausdauerLesen(alt) {
 export function zustandLesen(q) {
   const reihenfolge = Array.isArray(q?.reihenfolge) ? q.reihenfolge : [];
   return {
-    tag: ["A", "B", "C"].includes(q?.tag) ? q.tag : "A",
+    tag: AUSDAUERTAGE.includes(q?.tag) ? q.tag : "A",
     einheiten: Object.fromEntries(KRAFTTAGE.map(t => [t, zeilenFormen(t, q?.einheiten?.[t])])),
     plyo: namenKopieren(q?.plyo, 6),
     pool: namenKopieren(q?.pool, 10),
@@ -84,11 +86,17 @@ export function zustandLesen(q) {
   };
 }
 
+const LEERE_AUSDAUER_V22 = { pool: namenKopieren(null, 10), A: [], B: [] };
+
 /** Nur Trainingsdaten teilen. Welcher Tab offen ist, entscheidet jedes Gerät selbst. */
 export function trainingsplan({ einheiten, plyo, pool, reihenfolge, ausdauer }) {
   const plan = { einheiten, plyo, pool, reihenfolge };
   // Ohne Eingaben bleiben auch ältere Vergleichsstände und offene Aufträge unverändert.
-  if (ausdauer !== undefined && !gleich(ausdauer, ausdauerLesen())) plan.ausdauer = ausdauer;
+  if (gleich(ausdauer?.C, [])) {
+    ausdauer = { ...ausdauer };
+    delete ausdauer.C;
+  }
+  if (ausdauer !== undefined && !gleich(ausdauer, LEERE_AUSDAUER_V22)) plan.ausdauer = ausdauer;
   return plan;
 }
 

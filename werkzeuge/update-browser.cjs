@@ -82,6 +82,11 @@ async function pruefen() {
     await seite.click("#ausdauer-liste .erledigen");
     await seite.waitForFunction(async () => (await (await import("./src/speicher.js")).zustand.lesen())?.ausdauer.A[0]?.erledigt);
     await oeffnen(aktuell);
+    await seite.click("[data-tag=C]");
+    await seite.click("#farmers-walk");
+    await seite.fill("#ausdauer-liste input", "7");
+    await seite.click("#ausdauer-liste .erledigen");
+    await seite.click("[data-tag=A]");
     // Beim Wiederverbinden ist ein noch nicht gespeichertes Namensfeld aktiv.
     await seite.click("#plyo-bereich summary");
     const feld = seite.locator("#plyo input").first();
@@ -100,11 +105,18 @@ async function pruefen() {
     console.log("OK Eingabe bis zum Verlassen des Felds geschützt und nach dem Update gespeichert");
     await oeffnen(defekt, folge);
     assert.ok(fehlt, "Unvollständige Fassung wurde nicht angefragt");
+    // Auch ein separater Update-Abruf des Service Workers darf keine neue Fassung erhalten.
+    await new Promise(fertig => server.close(fertig));
     await seite.context().setOffline(true);
     await oeffnen("offline", folge);
+    await seite.click("[data-tag=C]");
+    assert.equal(await seite.locator("#ausdauer-liste strong").innerText(), "Farmer’s Walk mit zwei Kettlebells");
+    assert.equal(await seite.locator("#ausdauer-liste input").inputValue(), "7");
+    assert.equal(await seite.locator("#ausdauer-liste .erledigen").getAttribute("aria-pressed"), "true");
+    console.log("OK Ausdauer C nach Update und Offline-Start erhalten");
   } finally {
     await browser?.close();
-    server.close();
+    if (server.listening) server.close();
   }
 }
 
