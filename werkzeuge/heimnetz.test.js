@@ -274,12 +274,14 @@ test("Nur öffentliche Seiten am PC, Clips am PC und Handy, keine privaten Konfi
   assert.equal(await pc(undefined, 200, {}, pfad), "Test");
 });
 
-test("Hintergrunddienst gleicht immer ab, Handy bekommt Videos nur während des Knopfdrucks",
+test("Ohne Automatik bekommt das Handy im Hintergrundbetrieb Videos nur auf Knopfdruck",
   { timeout: 10000 }, async t => {
     const wurzel = testOrdner(t);
     const { handy, pc, adresse } = await pruefstand(t, wurzel, true);
     const origin = new URL(adresse).origin;
-    assert.deepEqual(await heimnetzStatus(origin), { dienst: "fitmit90", hintergrund: true });
+    assert.deepEqual(await heimnetzStatus(origin), {
+      dienst: "fitmit90", hintergrund: true, automatisch: false, letzterHandyAbruf: null,
+    });
     const start = await handy({ ...leer, stand: beispiel("Start") });
     const video = path.join(wurzel, "Clips Exercises", "KB Test.mp4");
     fs.writeFileSync(video, "Video");
@@ -313,6 +315,62 @@ test("Hintergrunddienst gleicht immer ab, Handy bekommt Videos nur während des 
     await assert.rejects(knopfDruecken(origin, () => {}), /nicht gemeldet/);
     assert.deepEqual(await handy(undefined, 200, {}, "/liste"), []);
   });
+
+test("Automatik liefert neue und geänderte Clips nur an das gekoppelte Handy und lässt den Plan unverändert", async t => {
+  const wurzel = testOrdner(t);
+  const privat = path.join(wurzel, ".clip-ordner");
+  fs.mkdirSync(privat);
+  const config = path.join(privat, "automatik.json");
+  fs.writeFileSync(config, JSON.stringify({ automatisch: true, zuordnungen: {
+    "KB Übung.mp4": "KB Original.mp4", "Test.mp4": "../fremd.mp4",
+  } }));
+  const { handy, pc, adresse, beenden } = await pruefstand(t, wurzel, true);
+  const origin = new URL(adresse).origin;
+  const start = await handy({ ...leer, stand: beispiel("Start") });
+  const ablegen = (name, inhalt, zeit) => {
+    const pfad = path.join(wurzel, "Clips Exercises", name);
+    fs.writeFileSync(pfad, inhalt);
+    fs.utimesSync(pfad, zeit, zeit);
+  };
+  const liste = () => handy(undefined, 200, {}, "/liste");
+  const pfad = clip => "/clip/" + clip.id + "/0";
+  const kopie = clips => clips.find(c => c.dateiname === "KB Übung.mp4");
+  const lesen = clip => handy(undefined, 200, {}, pfad(clip));
+  assert.equal((await heimnetzStatus(origin)).automatisch, true);
+  await pc(undefined, 404, {}, "/.clip-ordner/automatik.json");
+  await handy(undefined, 403, { authorization: "" }, "/liste");
+  assert.equal((await heimnetzStatus(origin)).letzterHandyAbruf, null);
+  assert.deepEqual(await liste(), []);
+  assert.ok((await heimnetzStatus(origin)).letzterHandyAbruf);
+  ablegen("KB Original.mp4", "Alt", 1);
+  ablegen("KB Übung.mp4", "Alt", 2);
+  ablegen("Test.mp4", "Test", 3);
+  ablegen("Notiz.txt", "Nur lokal", 4);
+  fs.writeFileSync(path.join(wurzel, "fremd.mp4"), "Privat");
+  const alt = await liste();
+  assert.equal(alt.length, 3);
+  assert.ok(alt.every(c => c.nurClips && !("quelle" in c)));
+  assert.equal(await lesen(alt.find(c => c.dateiname === "Test.mp4")), "Test");
+  assert.equal(await lesen(kopie(alt)), "Alt");
+  await handy(undefined, 403, { authorization: "" }, pfad(kopie(alt)));
+  assert.deepEqual(await liste(), alt);
+  ablegen("KB Original.mp4", "Neu", 5);
+  const neu = await liste();
+  assert.notEqual(kopie(neu).id, kopie(alt).id);
+  assert.equal(await lesen(kopie(neu)), "Neu");
+  assert.deepEqual(await pc(undefined, 200, {}, "/liste"), neu);
+  ablegen("KB Übung.mp4", "Neuer", 6);
+  assert.equal(await lesen(kopie(await liste())), "Neuer");
+  assert.deepEqual(await pc(leer), start);
+  await beenden();
+  const neuStart = await pruefstand(t, wurzel, true);
+  const nachNeustart = await neuStart.handy(undefined, 200, {}, "/liste");
+  assert.equal(await neuStart.handy(undefined, 200, {}, pfad(kopie(nachNeustart))), "Neuer");
+  await neuStart.beenden();
+  fs.writeFileSync(config, JSON.stringify({ automatisch: "false" }));
+  const aus = await pruefstand(t, wurzel, true);
+  assert.deepEqual(await aus.handy(undefined, 200, {}, "/liste"), []);
+});
 
 test("Der separate Clip-Knopf bietet keinen Trainingsabgleich an", async t => {
   const wurzel = testOrdner(t);

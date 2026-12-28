@@ -68,26 +68,37 @@ function clipOrdnerStarten({
 
   async function liste() {
     const eintraege = await fs.promises.readdir(ordner, { withFileTypes: true });
-    const aktuell = new Map();
+    const videos = new Map();
     for (const eintrag of eintraege) {
       if (!eintrag.isFile() || !TYPEN.has(path.extname(eintrag.name).toLowerCase())) continue;
       const stat = await fs.promises.lstat(path.join(ordner, eintrag.name)).catch(fehler => {
         if (fehler.code !== "ENOENT") throw fehler;
         return null;
       });
-      const clip = stat && clipEintrag(eintrag.name, stat);
-      if (clip) aktuell.set(clip.id, clip);
+      if (stat?.isFile()) videos.set(eintrag.name, stat);
+    }
+    const aktuell = new Map();
+    for (const [dateiname, stat] of videos) {
+      // Bei einer für den Übungsnamen angelegten Kopie auch einen späteren
+      // Neuschnitt des Originals anbieten. Nur bereits gelistete Dateien zulassen.
+      const original = clipKnopf?.zuordnungen?.[dateiname];
+      const quelle = videos.get(original);
+      const neuer = quelle && path.extname(original).toLowerCase() === path.extname(dateiname).toLowerCase()
+        && (quelle.mtimeMs > stat.mtimeMs || (quelle.mtimeMs === stat.mtimeMs && quelle.ctimeMs > stat.ctimeMs));
+      const clip = clipEintrag(dateiname, neuer ? quelle : stat);
+      if (clip) aktuell.set(clip.id, { clip, quelle: neuer ? original : dateiname });
     }
     // Bereits begonnene Abrufe anderer Handys bleiben für unveränderte Dateien gültig.
     dateien = aktuell;
-    return [...aktuell.values()].sort((a, b) => a.dateiname.localeCompare(b.dateiname, "de"));
+    return [...aktuell.values()].map(e => e.clip).sort((a, b) => a.dateiname.localeCompare(b.dateiname, "de"));
   }
 
-  async function abschnitt(antwort, clip, start, quittieren) {
+  async function abschnitt(antwort, eintrag, start, quittieren) {
+    const clip = eintrag?.clip;
     if (!clip || !Number.isSafeInteger(start) || start < 0 || start >= clip.groesse) {
       return antwort.writeHead(404).end();
     }
-    const pfad = path.join(ordner, clip.dateiname);
+    const pfad = path.join(ordner, eintrag.quelle);
     if ((await fs.promises.lstat(pfad)).isSymbolicLink()) return antwort.writeHead(404).end();
     const datei = await fs.promises.open(pfad, "r");
     try {
@@ -109,8 +120,9 @@ function clipOrdnerStarten({
     try {
       if (anfrage.url === "/liste") {
         const clips = await liste();
-        // Nur beim bewussten Übertragen aufs Handy auch freie Felder füllen.
-        const eintraege = beiAbgleich && !freigabe ? clips.map(c => ({ ...c, nurClips: true })) : clips;
+        // Die Automatik verändert keine Übungsfelder, auch wenn gerade der Knopf läuft.
+        const nurClips = beiAbgleich && (!freigabe || clipKnopf?.automatisch);
+        const eintraege = nurClips ? clips.map(c => ({ ...c, nurClips: true })) : clips;
         antwort.once("finish", () => quittieren({ art: "liste", clips: eintraege }));
         return antwort.writeHead(200, { "Content-Type": "application/json; charset=utf-8" }).end(JSON.stringify(eintraege));
       }
@@ -134,13 +146,17 @@ function clipOrdnerStarten({
     if (beiAbgleich && anfrage.method === "POST" && anfrage.url === "/abgleich") {
       return beiAbgleich(anfrage, antwort);
     }
-    // Ein Hintergrunddienst synchronisiert dauerhaft nur den Trainingsplan.
-    // Auch eine bereits bekannte Clip-ID ist ohne Knopfdruck gesperrt.
-    if (clipKnopf && !clipKnopf.abruf) {
+    // Ohne lokale Freigabe bleibt auch eine bereits bekannte Clip-ID gesperrt.
+    if (clipKnopf && !clipKnopf.automatisch && !clipKnopf.abruf) {
       if (anfrage.method === "GET" && anfrage.url === "/liste") {
         return antwort.writeHead(200, { "Content-Type": "application/json" }).end("[]");
       }
       return antwort.writeHead(404).end();
+    }
+    if (clipKnopf && anfrage.method === "GET" && anfrage.url === "/liste") {
+      antwort.once("finish", () => {
+        if (antwort.statusCode === 200) clipKnopf.letzterHandyAbruf = new Date().toISOString();
+      });
     }
     return clipAbrufen(anfrage, antwort, clipKnopf?.abruf);
   });

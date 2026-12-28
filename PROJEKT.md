@@ -97,9 +97,9 @@ Die App übernimmt Übungsauswahl, Sätze und Häkchen, Plyo, Kettlebell-Pool un
 sowie Ausdauerübungen mit Minuten und Häkchen. Für Ausdauer in C den Heimnetz-Dienst
 nach dem Update neu starten und auf beiden Geräten die Web-App ab `v24` verwenden.
 Welcher Trainingstag gerade offen ist, entscheidet jedes Gerät selbst.
-Der PC lädt passende Clips aus dem lokalen Ordner. Der Hintergrunddienst überträgt
-Videos auf das Handy erst mit **Clips aufs Handy**. Die Übertragung kann wie bisher
-freie Felder belegen. Nur auf dem Handy gespeicherte Videos werden nicht zurückkopiert.
+Der PC lädt passende Clips aus dem lokalen Ordner. Mit der lokalen Clip-Automatik
+holt das gekoppelte Handy neue und geänderte Videos selbst ab. Freie Übungsfelder
+bleiben dabei frei. Nur auf dem Handy gespeicherte Videos werden nicht zurückkopiert.
 
 #### Windows-Start verwalten
 
@@ -140,30 +140,39 @@ aus dem PC-Ordner erneut importieren. Bewahre die Originaldateien am PC auf.
 
 ### Automatischer Import vom PC im Heimnetz
 
-Seit 01.12.2026 auf Knopfdruck. Der automatische Start des Trainingsabgleichs
-am 28.12.2026 ändert daran nichts.
+Seit 28.12.2026 kann der Hintergrunddienst alle unterstützten Videos aus
+`Clips Exercises\` automatisch mit dem gekoppelten Handy abgleichen.
 
-1. Neue Clips am PC in `Clips Exercises\` ablegen (mp4, m4v, webm, mov, 3gp).
-2. **Clips aufs Handy.bat** im Projekt doppelklicken. Das Fenster zeigt den Fortschritt.
-3. Am Handy **Fit mit 90** öffnen. Die App holt nur neue und geänderte Clips ab: beim
-   Öffnen, beim Zurückkehren und einmal pro Minute im Vordergrund. **PC-Clips → Jetzt
-   abgleichen** prüft sofort. Das Handy muss im selben Heimnetz sein.
-4. Ist alles abgeholt, beendet sich die Übertragung nach rund 15 Sekunden Ruhe von selbst.
-   Meldet sich das Handy zehn Minuten lang nicht, endet sie mit einem Hinweis.
+1. Videos am PC direkt in `Clips Exercises\` ablegen (mp4, m4v, webm, mov, 3gp).
+   Zum Aktualisieren eines Clips die Datei unter demselben Namen ersetzen.
+   Eine rein im PC-Browser über **+ Clip** gespeicherte Datei liegt nur im Browser.
+2. PC eingeschaltet und angemeldet lassen. Im selben Heimnetz **Fit mit 90** auf dem
+   Handy öffnen. Beim Öffnen, bei der Rückkehr zur App und einmal pro Minute im
+   Vordergrund holt das Handy neue und geänderte Clips ab.
+3. **PC-Clips → Jetzt abgleichen** prüft sofort. Die Automatik ändert keine
+   Übungsnamen und fügt dem Plan keine Übungen hinzu.
 
-Das Handy holt die Clips ab, der PC kann sie nicht in eine geschlossene App schieben.
-Ohne laufende Übertragung bietet der Hintergrunddienst dem Handy keine neuen Dateien an.
-Der Trainingsabgleich läuft weiter. Ohne Hintergrunddienst kann die Startdatei
-den separaten Clip-Dienst wie bisher selbst starten.
+**Einstellung am PC.** Der Hintergrunddienst liest beim Start die private Datei
+`.clip-ordner\automatik.json`. Mit `{"automatisch": true}` ist die Automatik aktiv.
+Zum Ausschalten den Wert auf `false` setzen und den Dienst neu starten, etwa durch
+erneute Windows-Anmeldung. Fehlt die Datei oder ist sie ungültig, bleibt es beim
+Knopf **Clips aufs Handy**. Bei aktiver Automatik zeigt der Knopf auf Wunsch den
+Fortschritt an. Der Trainingsabgleich läuft unabhängig davon.
 
-Neues Handy koppeln: während einer laufenden Übertragung die Datei
+Für eine Übung mit abweichendem Originalnamen kann die Datei zusätzlich
+`"zuordnungen": {"Übung.mp4": "Original.mp4"}` enthalten. Sind beide Dateien im
+Ordner, liefert der Dienst unter dem Übungsnamen den neueren Schnitt aus.
+Beide Dateien bleiben unverändert. Die Zuordnungen bleiben lokal.
+
+Zum Koppeln eines neuen Handys bei aktiver Automatik oder während einer Übertragung die Datei
 `.clip-ordner\Clip-Verbindung.json` aufs Handy kopieren und in der Android-App über
 **PC-Clips → PC verbinden** wählen. Die Datei enthält den Zugang und bleibt privat.
 Fragt die Windows-Firewall nach, den Zugriff für das private Netzwerk zulassen.
 
 Ist der Dateiname gleich dem Übungsnamen, ist der Clip an der Übung verfügbar.
-Dateinamen mit „Poly“ oder „Plyo“ landen in freien Plyo-Feldern. „KB“ oder
-„Kettlebell“ füllt freie Kettlebell-Felder. Alle vom PC importierten Clips stehen
+Nur bei manueller Übertragung mit ausgeschalteter Automatik können Dateien mit
+„Poly“ oder „Plyo“ freie Plyo-Felder und mit „KB“ oder „Kettlebell“ freie
+Kettlebell-Felder belegen. Alle vom PC importierten Clips stehen
 unter **PC-Clips**, auch wenn kein passendes Übungsfeld frei ist. Eine vorhandene
 manuelle Zuordnung hat Vorrang. Ändert sich eine bereits importierte Datei mit
 demselben Namen, wird die automatisch übernommene Kopie aktualisiert.
@@ -212,7 +221,7 @@ Abgleich startet mit `node werkzeuge/heimnetz.js`. Die Tests unter Windows liefe
 mit Node.js 24 und OpenSSL aus Git für Windows. Die Tests verwenden ausschließlich
 Wegwerfdaten. Mit `node --test werkzeuge/heimnetz.test.js` die Schnittstellen
 prüfen, mit `node werkzeuge/heimnetz-browser.cjs` die Oberfläche (Edge und
-Playwright erforderlich, Ports 5174, 5175 und 17685 frei halten).
+Playwright erforderlich, Port 17685 frei halten).
 Mit `node werkzeuge/update-browser.cjs` den Wechsel von der alten Web-App auf
 die aktuelle Fassung sowie ausgefallene Downloads und Offline-Start prüfen.
 

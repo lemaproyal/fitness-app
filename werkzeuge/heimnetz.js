@@ -120,6 +120,20 @@ const TYPEN = {
   ".png": "image/png", ".webmanifest": "application/manifest+json",
 };
 
+// Die Freigabe und private Dateinamen bleiben auf dem jeweiligen PC.
+function clipEinstellungen(wurzel) {
+  try {
+    const datei = path.join(wurzel, ".clip-ordner", "automatik.json");
+    const einstellung = JSON.parse(fs.readFileSync(datei, "utf8"));
+    if (einstellung?.automatisch === true) {
+      return { automatisch: true, zuordnungen: einstellung.zuordnungen ?? {} };
+    }
+  } catch (fehler) {
+    if (fehler.code !== "ENOENT") console.warn("Clip-Automatik nicht lesbar. Clips nur auf Knopfdruck.");
+  }
+  return { automatisch: false };
+}
+
 function browserSeite(heimnetz, abgleich, clipKnopf, zeiten) {
   return http.createServer((anfrage, antwort) => {
     antwort.setHeader("Cache-Control", "no-store");
@@ -139,12 +153,13 @@ function browserSeite(heimnetz, abgleich, clipKnopf, zeiten) {
       if (pfad === "/heimnetz-status") {
         if (anfrage.method !== "GET") return antwort.writeHead(405).end();
         return antwort.writeHead(200, { "Content-Type": "application/json" })
-          .end(JSON.stringify({ dienst: "fitmit90", hintergrund: !!clipKnopf }));
+          .end(JSON.stringify({ dienst: "fitmit90", hintergrund: !!clipKnopf,
+            automatisch: !!clipKnopf?.automatisch, letzterHandyAbruf: clipKnopf?.letzterHandyAbruf ?? null }));
       }
       if (pfad === "/clips-uebertragen") {
         if (!clipKnopf || anfrage.method !== "POST") return antwort.writeHead(405).end();
-        // Nur der lokale Knopf öffnet die Freigabe. Sein Fenster erhält den
-        // Fortschritt und beim Schließen endet auch die Freigabe.
+        // Der lokale Knopf zeigt den Fortschritt. Bei aktivierter Automatik
+        // bleibt der Ordner nach dem Schließen für das gekoppelte Handy verfügbar.
         const abbruch = new AbortController();
         antwort.once("close", () => abbruch.abort());
         antwort.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8" });
@@ -172,7 +187,7 @@ function browserSeite(heimnetz, abgleich, clipKnopf, zeiten) {
 async function heimnetzStarten({ wurzel = WURZEL, lokalTesten = false, port, browserPort = 5175,
   hintergrund = false, zeiten } = {}) {
   const abgleichen = speicher(wurzel);
-  const clipKnopf = hintergrund ? { abruf: null } : null;
+  const clipKnopf = hintergrund ? { abruf: null, ...clipEinstellungen(wurzel) } : null;
   const heimnetz = clipOrdnerStarten({
     wurzel, lokalTesten, port, beiAbgleich: abgleichAnfrage(abgleichen, true), clipKnopf,
   });

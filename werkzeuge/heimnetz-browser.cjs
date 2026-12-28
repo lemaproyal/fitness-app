@@ -17,12 +17,14 @@ const { heimnetzStarten } = require("./heimnetz.js");
 async function pruefen() {
   const wurzel = fs.mkdtempSync(path.join(os.tmpdir(), "fit90-browser-"));
   // Auch bei laufendem Heimnetz-Dienst ausschließlich die Testkopie ansprechen.
-  const dienst = await heimnetzStarten({ wurzel, lokalTesten: true, port: 0, browserPort: 0 });
+  const privat = f => path.join(wurzel, ".clip-ordner", f);
+  fs.mkdirSync(privat(""));
+  fs.writeFileSync(privat("automatik.json"), JSON.stringify({ automatisch: true }));
+  const dienst = await heimnetzStarten({ wurzel, lokalTesten: true, hintergrund: true, port: 0, browserPort: 0 });
   const kopplung = { ...dienst.verbindung, port: 5174 };
   const test = spawn(process.execPath, ["server.js"], { windowsHide: true,
     env: { ...process.env, PORT: "17685" }, cwd: path.join(__dirname, "..") });
   let browser, offline = false, antwortVerlieren = false;
-  const privat = f => path.join(wurzel, ".clip-ordner", f);
   const datei = f => JSON.parse(fs.readFileSync(privat(f), "utf8"));
   const aktuell = () => datei("training.json").stand;
   const ca = fs.readFileSync(privat("pc-cert.pem"));
@@ -374,6 +376,33 @@ async function pruefen() {
     assert.equal(aktuell().pool[0], "Offline geändert");
     assert.ok(await neu.locator("#heimAndere").isHidden());
     console.log("OK Erstkonflikt bleibt bei Fokuswechsel, alte Antwort bei anderer Kopplung gesperrt");
+
+    // Nachträglich abgelegte Clips kommen bei Rückkehr in die App ohne Knopfdruck.
+    await handy.bringToFront();
+    await handy.waitForFunction(() => !document.hidden && !document.getElementById("pcClipsPruefen").disabled);
+    const plan = () => handy.evaluate(async () => (await import("./src/speicher.js")).zustand.lesen());
+    const vorher = await plan();
+    const inhalt = name => handy.evaluate(async n =>
+      (await (await import("./src/speicher.js")).clips.holen(n))?.blob.text(), name);
+    await handy.evaluate(async () => (await import("./src/speicher.js")).clips.speichern(
+      "Plyo Manuell", new File(["Handy"], "eigener-clip.mp4", { type: "video/mp4" })));
+    function ablegen(name, text) {
+      const pfad = path.join(wurzel, "Clips Exercises", name + ".mp4");
+      fs.writeFileSync(pfad, text);
+      fs.utimesSync(pfad, 5, 5); // Wartezeit für noch laufende Kopiervorgänge im Test überspringen.
+    }
+    ablegen("Plyo Manuell", "PC");
+    assert.equal(await inhalt("KB Automatik"), undefined);
+    for (const text of ["Erste Fassung", "Neu geschnitten"]) {
+      ablegen("KB Automatik", text);
+      await handy.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await warten(async () => await inhalt("KB Automatik") === text, "Automatischer Clip-Abruf fehlt: " + text);
+      await handy.waitForFunction(() => !document.getElementById("pcClipsPruefen").disabled);
+      assert.equal(await inhalt("Plyo Manuell"), "Handy");
+      assert.deepEqual(await plan(), vorher);
+    }
+    assert.deepEqual(fehler, []);
+    console.log("OK Automatischer Clip-Import und Austausch, manuelle Zuordnung und Trainingsplan erhalten");
   } catch (e) {
     console.error(fehler);
     for (const seite of [pc, handy]) if (seite) console.error(await seite.locator("main").innerText().catch(() => ""));
