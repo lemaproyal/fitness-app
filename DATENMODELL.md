@@ -1,6 +1,6 @@
 # Datenmodell — Fit mit 90
 
-Stand 27.12.2026 (`v21`). Trainingsdaten und Clips liegen je Gerät und Adresse in
+Stand 28.12.2026 (`v22`). Trainingsdaten und Clips liegen je Gerät und Adresse in
 IndexedDB unter **`fitmit90`**. Der optionale Abgleich sendet den Trainingsplan an den
 gekoppelten PC im Heimnetz. Code in [src/speicher.js](src/speicher.js) und [src/heimnetz.js](src/heimnetz.js).
 
@@ -26,6 +26,11 @@ Beschreibung steht in der Git-Historie bis Commit `1bac4a2`.
   plyo: [ "", … ],                       // 6 freie Namen
   pool: [ "", … ],                       // 10 Kettlebell-Namen
   reihenfolge: [ 3, 0, … ],              // heutige Kettlebell-Auswahl als Index in pool
+  ausdauer: {
+    pool: [ "", … ],                     // 10 gemeinsame Übungsnamen für A und B
+    A: [ { index, minuten, erledigt }, … ],
+    B: [ { index, minuten, erledigt }, … ],
+  },
 }
 ```
 
@@ -33,6 +38,15 @@ Beim Laden prüft `zustandLesen()` alles gegen den Plan. Unbekannte Übungsnamen
 Satzzahlen außerhalb von 0–15 (bei der gesetzten Kniebeuge 1–15) fallen auf die
 Vorgabe zurück. Ändert sich der Plan im Code, bleibt der gespeicherte Zustand also
 lesbar.
+
+Die Ausdauerlisten enthalten pro Tag jeden benannten Poolplatz höchstens einmal,
+in der Reihenfolge der Auswahl. `index` verweist auf Platz 0 bis 9, `minuten` ist
+eine ganze Zahl von 1 bis 999 oder `null` für ein leeres Feld. `erledigt` ist
+ein einzelner Wahrheitswert. Vor `v22` gespeicherte Pläne ohne `ausdauer` erhalten
+beim Laden einen leeren Pool und zwei leere Listen. Ohne Ausdauereinträge bleibt
+das Feld beim Abgleich weg, damit ältere Vergleichsstände gültig bleiben.
+Der Abgleich vergleicht die Übung je Tag einschließlich Dauer und Häkchen.
+Bei einer Namensänderung betrachtet er beide Tage zusammen mit dem Poolplatz.
 
 ## Optionaler Heimnetz-Abgleich
 

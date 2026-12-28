@@ -9,7 +9,7 @@ import { zustand, clips, clipSchluessel, groesseText } from "./speicher.js";
 import { serviceWorkerAnmelden, dauerhaftSpeichern, inAndroidApp } from "./dienst.js";
 import { pcClips as handy } from "./clip-ordner.js";
 import { amPC, heimnetzEinrichten, lokaleClips } from "./heimnetz.js";
-import { PLAN, RICHTWERT, KRAFTNAMEN, zustandLesen, istPlan, trainingsplan } from "./plan.js";
+import { PLAN, RICHTWERT, KRAFTNAMEN, KRAFTTAGE, zustandLesen, istPlan, trainingsplan } from "./plan.js";
 
 const $ = id => document.getElementById(id);
 
@@ -35,7 +35,7 @@ function element(tag, klasse, text) {
 /**
  * Knopf, der den Clip zu einer Übung zeigt oder zuordnet. `name` liefert den
  * aktuellen Übungsnamen — er kann sich ändern, wenn eine andere Übung gewählt wird.
- * `namenSetzen` gibt es nur bei freien Namensfeldern (Plyo, Kettlebell): Ist das
+ * `namenSetzen` gibt es nur bei freien Namensfeldern (Plyo, Kettlebell, Ausdauer). Ist das
  * Feld leer, schlägt die App den Dateinamen des gewählten Clips als Namen vor.
  */
 function clipKnopf(name, namenSetzen = null) {
@@ -158,11 +158,12 @@ function kraftZeichnen() {
     return reihe;
   }));
   summenZeigen();
+  ausdauerZeichnen();
 }
 
-// ------------------------------------------------- Plyo und Kettlebell-Pool
+// ------------------------------------------------- Freie Übungsnamen
 
-function namensFelder(behaelter, namen, praefix, beiAenderung) {
+function namensFelder(behaelter, namen, praefix, beiAenderung, pruefen) {
   behaelter.replaceChildren(...namen.map((name, i) => {
     const beschriftung = element("label");
     const zeile = element("div", "mitclip");
@@ -171,24 +172,128 @@ function namensFelder(behaelter, namen, praefix, beiAenderung) {
     feld.maxLength = 80;
     feld.placeholder = "Übungsname";
     feld.value = name;
-    const knopf = clipKnopf(() => namen[i], neuerName => {
+    function uebernehmen(neuerName) {
+      const hinweis = pruefen?.(i, neuerName);
+      if (hinweis) {
+        feld.value = namen[i];
+        return melden(hinweis);
+      }
       namen[i] = neuerName;
       feld.value = neuerName;
       clipKnopfZeichnen(knopf);
       beiAenderung?.();
       sichern();
-    });
-    feld.addEventListener("change", () => {
-      namen[i] = feld.value.trim();
-      feld.value = namen[i];
-      clipKnopfZeichnen(knopf);
-      beiAenderung?.();
-      sichern();
-    });
+    }
+    const knopf = clipKnopf(() => namen[i], uebernehmen);
+    feld.addEventListener("change", () => uebernehmen(feld.value.trim()));
     zeile.append(feld, knopf);
     beschriftung.append(element("span", "", `${praefix} ${i + 1}`), zeile);
     return beschriftung;
   }));
+}
+
+// -------------------------------------------------------------- Ausdauer
+
+function ausdauerPoolZeichnen() {
+  const { ausdauer } = stand;
+  namensFelder($("ausdauer-pool"), ausdauer.pool, "Ausdauer", ausdauerZeichnen, (index, name) => {
+    if (name && ausdauer.pool.some((n, i) => i !== index && clipSchluessel(n) === clipSchluessel(name))) {
+      return "Diese Übung steht schon im Ausdauer-Pool.";
+    }
+    const tage = KRAFTTAGE.filter(tag => ausdauer[tag].some(e => e.index === index));
+    if (!name && tage.length) return "Entferne die Übung zuerst aus " + tage.join(" und ") + ".";
+  });
+}
+
+function ausdauerHinzufuegen() {
+  const feld = $("ausdauer-wahl");
+  const name = feld.value.trim();
+  if (!name) return feld.focus();
+  const { pool } = stand.ausdauer;
+  const heute = stand.ausdauer[stand.tag];
+  let index = pool.findIndex(n => clipSchluessel(n) === clipSchluessel(name));
+  if (index === -1) {
+    index = pool.indexOf("");
+    if (index === -1) return melden("Alle Plätze belegt. Bearbeite den Ausdauer-Pool.");
+    pool[index] = name;
+    ausdauerPoolZeichnen();
+  }
+  const vorhanden = heute.findIndex(e => e.index === index);
+  if (vorhanden === -1) {
+    heute.push({ index, minuten: null, erledigt: false });
+    ausdauerZeichnen();
+    sichern();
+  }
+  feld.value = "";
+  $("ausdauer-liste").querySelectorAll("input").item(vorhanden < 0 ? heute.length - 1 : vorhanden).focus();
+}
+
+function ausdauerStandZeigen() {
+  const heute = stand.ausdauer[stand.tag];
+  const minuten = heute.reduce((summe, e) => summe + (e.minuten ?? 0), 0);
+  const anzahl = heute.filter(e => e.erledigt).length;
+  $("ausdauer-stand").textContent = heute.length
+    ? (minuten ? minuten + " Min. · " : "") + anzahl + " von " + heute.length + " abgehakt"
+    : "20–30 Min. zum Schluss";
+}
+
+function ausdauerZeichnen() {
+  const { ausdauer, tag } = stand;
+  const heute = ausdauer[tag];
+  const frei = ausdauer.pool.filter((name, i) => name && !heute.some(e => e.index === i));
+  $("ausdauer-optionen").replaceChildren(...frei.map(name => new Option(name, name)));
+  $("ausdauer-liste").replaceChildren(...heute.map(eintrag => {
+    const punkt = element("li");
+    const name = ausdauer.pool[eintrag.index];
+    const titel = element("div", "ausdauer-name");
+    titel.append(element("strong", "", name), clipKnopf(() => name));
+    const dauer = element("label", "minuten");
+    const feld = element("input");
+    feld.type = "number";
+    feld.min = 1;
+    feld.max = 999;
+    feld.inputMode = "numeric";
+    feld.value = eintrag.minuten ?? "";
+    feld.setAttribute("aria-label", "Minuten für " + name);
+    feld.addEventListener("input", () => {
+      if (!feld.validity.valid) return;
+      eintrag.minuten = feld.value === "" ? null : feld.valueAsNumber;
+      ausdauerStandZeigen();
+      sichern();
+    });
+    feld.addEventListener("blur", () => {
+      if (feld.validity.valid) return;
+      feld.value = eintrag.minuten ?? "";
+      melden("Bitte ganze Minuten von 1 bis 999 eintragen.");
+    });
+    dauer.append(feld, "Min.");
+    const haken = element("button", "erledigen");
+    haken.type = "button";
+    haken.setAttribute("aria-label", name + " abhaken");
+    function hakenZeichnen() {
+      haken.textContent = eintrag.erledigt ? "✓ Erledigt" : "Abhaken";
+      haken.setAttribute("aria-pressed", String(eintrag.erledigt));
+    }
+    hakenZeichnen();
+    haken.addEventListener("click", () => {
+      eintrag.erledigt = !eintrag.erledigt;
+      hakenZeichnen();
+      ausdauerStandZeigen();
+      sichern();
+    });
+    const weg = element("button", "", "Entfernen");
+    weg.type = "button";
+    weg.setAttribute("aria-label", name + " aus " + tag + " entfernen");
+    weg.addEventListener("click", () => {
+      ausdauer[tag] = heute.filter(e => e !== eintrag);
+      ausdauerZeichnen();
+      $("ausdauer-wahl").focus();
+      sichern();
+    });
+    punkt.append(titel, dauer, haken, weg);
+    return punkt;
+  }));
+  ausdauerStandZeigen();
 }
 
 function kettlebellZeichnen() {
@@ -238,6 +343,7 @@ function tagZeichnen() {
 function allesZeichnen() {
   namensFelder($("plyo"), stand.plyo, "Plyo");
   namensFelder($("pool"), stand.pool, "Kettlebell", kettlebellZeichnen);
+  ausdauerPoolZeichnen();
   tagZeichnen();
 }
 
@@ -516,6 +622,7 @@ function hinweisZeigen(text, knopfText, beiKlick) {
 
 document.querySelectorAll("[data-tag]").forEach(b => b.addEventListener("click", () => {
   if (stand.tag === b.dataset.tag) return;
+  $("ausdauer-wahl").value = "";
   stand.tag = b.dataset.tag;
   tagZeichnen();
   sichern();
@@ -523,9 +630,15 @@ document.querySelectorAll("[data-tag]").forEach(b => b.addEventListener("click",
 
 $("btnZuruecksetzen").addEventListener("click", () => {
   for (const z of stand.einheiten[stand.tag]) z.erledigt.fill(false);
+  for (const e of stand.ausdauer[stand.tag]) e.erledigt = false;
   kraftZeichnen();
   sichern();
   melden("Häkchen zurückgesetzt.");
+});
+
+$("ausdauer-hinzufuegen").addEventListener("click", ausdauerHinzufuegen);
+$("ausdauer-wahl").addEventListener("keydown", ev => {
+  if (ev.key === "Enter" && !ev.isComposing) ausdauerHinzufuegen();
 });
 
 $("c-hinzufuegen").addEventListener("click", () => {
@@ -573,7 +686,7 @@ async function starten() {
       handy, daten, lesen: () => stand, bereit,
       speichern: basis => zustand.schreiben(stand, basis),
       anwenden(plan) {
-        stand = { tag: stand.tag, ...plan };
+        stand = zustandLesen({ tag: stand.tag, ...plan });
         allesZeichnen();
       },
     });

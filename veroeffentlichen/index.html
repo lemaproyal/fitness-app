@@ -106,6 +106,25 @@
   .kettlebell-liste span { overflow-wrap: anywhere; flex: 1 1 auto; }
   #c-leer { margin: 10px 0; }
   #kettlebell details { margin-top: 12px; }
+  #ausdauer > summary span { margin-left: 8px; font-size: 14px; font-weight: 400; }
+  #ausdauer .wahl { margin: 8px 0 12px; }
+  #ausdauer-liste { margin: 0 0 8px; padding: 0; list-style: none; }
+  #ausdauer-liste li {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto;
+    align-items: center; gap: 8px 12px; border-top: 1px solid var(--linie); padding: 10px 0;
+  }
+  .ausdauer-name, .minuten { display: flex; gap: 6px; align-items: center; min-width: 0; }
+  .ausdauer-name { justify-content: space-between; overflow-wrap: anywhere; }
+  .minuten input { width: 70px; }
+  .erledigen { min-width: 92px; }
+  .erledigen[aria-pressed="true"] { background: var(--auswahl); border-color: var(--akzent); }
+  @media (max-width: 620px) {
+    #ausdauer-liste li { grid-template-columns: 1fr auto auto; column-gap: 6px; }
+    .ausdauer-name { grid-column: 1 / -1; }
+    .minuten input { width: 52px; }
+    #ausdauer-liste button { padding-inline: 6px; }
+    .erledigen { min-width: 0; }
+  }
   .hinweis {
     margin-top: 14px; background: var(--flaeche); border: 1px solid var(--linie);
     border-radius: 12px; padding: 12px 14px; font-size: 14px;
@@ -217,7 +236,22 @@
         <div id="plyo" class="felder"></div>
       </details>
       <div><strong>Rumpf</strong><span>ROM</span></div>
-      <div><strong>Ausdauer</strong><span>20–30 Min. zum Schluss</span></div>
+      <details id="ausdauer">
+        <summary>Ausdauer <span id="ausdauer-stand" aria-live="polite"></span></summary>
+        <div class="wahl">
+          <label for="ausdauer-wahl">Übung auswählen oder neu eintragen</label>
+          <div>
+            <input id="ausdauer-wahl" list="ausdauer-optionen" placeholder="Übungsname" maxlength="80" autocomplete="off">
+            <button type="button" class="aktion" id="ausdauer-hinzufuegen">Hinzufügen</button>
+          </div>
+          <datalist id="ausdauer-optionen"></datalist>
+        </div>
+        <ol id="ausdauer-liste" aria-label="Deine Ausdauerübungen für heute"></ol>
+        <details>
+          <summary>Ausdauer-Pool bearbeiten</summary>
+          <div class="felder" id="ausdauer-pool"></div>
+        </details>
+      </details>
     </div>
   </section>
 

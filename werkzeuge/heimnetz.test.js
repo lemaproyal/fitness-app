@@ -10,7 +10,8 @@ const { once } = require("node:events");
 const { randomUUID } = require("node:crypto");
 const { heimnetzStarten } = require("./heimnetz.js");
 const { clipOrdnerStarten } = require("./clip-ordner.js");
-const { trainingsplan, zustandLesen } = require("../src/plan.js");
+const { istPlan, trainingsplan, zustandLesen } = require("../src/plan.js");
+const { vereinen } = require("../src/heimnetz.js");
 
 const leer = { basis: null, stand: null };
 function beispiel(name) {
@@ -77,6 +78,73 @@ test("Erststand nur vom Handy, Abgleich in beide Richtungen und dauerhafte Erstk
   await beenden();
   const neu = await pruefstand(t, wurzel);
   assert.deepEqual(await neu.pc(leer), dritte);
+});
+
+function mitAusdauer(alt) {
+  const stand = zustandLesen(alt);
+  stand.ausdauer.pool[2] = "Rudern";
+  stand.ausdauer.pool[0] = "Laufband";
+  stand.ausdauer.A.push({ index: 2, minuten: 15, erledigt: false }, { index: 0, minuten: null, erledigt: false });
+  stand.ausdauer.B.push({ index: 2, minuten: 10, erledigt: true });
+  return trainingsplan(stand);
+}
+
+test("Ausdauer ergänzt alte Pläne ohne Umschreiben und wird in beide Richtungen übertragen", async t => {
+  const { handy, pc, lesen } = await pruefstand(t, testOrdner(t));
+  const alt = beispiel("Kettlebell");
+  assert.ok(!("ausdauer" in alt));
+  assert.deepEqual(trainingsplan(zustandLesen(alt)), alt);
+  const start = await handy({ ...leer, stand: alt });
+  const stand = mitAusdauer(alt);
+  const neu = await pc({ basis: start.basis, stand });
+  assert.deepEqual((await handy(leer)).stand, stand);
+  stand.ausdauer.A[1].minuten = 12;
+  stand.ausdauer.A[1].erledigt = true;
+  await handy({ basis: neu.basis, stand });
+  assert.deepEqual((await pc(leer)).stand, stand);
+  assert.deepEqual(lesen("training-erster-stand.json"), start);
+});
+
+test("Ausdauer akzeptiert nur benannte, eindeutige Plätze und gültige Minuten", () => {
+  const stand = mitAusdauer(null);
+  assert.ok(istPlan(stand));
+  for (const fehler of [{ index: 0 }, { index: 1 }, { index: 10 }, { index: "2" }, { erledigt: 1 },
+    { minuten: -1 }, { minuten: 0 }, { minuten: 1.5 }, { minuten: "20" }, { minuten: 1000 }, { extra: 1 }]) {
+    const kopie = structuredClone(stand);
+    Object.assign(kopie.ausdauer.A[0], fehler);
+    assert.ok(!istPlan(kopie));
+  }
+  stand.ausdauer.pool[2] = "   ";
+  assert.ok(!istPlan(stand));
+});
+
+test("Abgleich trennt Ausdauer je Übung und Tag und schützt beim Ändern der Übung", () => {
+  const alt = beispiel("Kettlebell"), hier = mitAusdauer(alt);
+  const dort = structuredClone(alt);
+  dort.pool[1] = "Neue Übung";
+  const basis = vereinen(alt, hier, dort, undefined, alt);
+  assert.deepEqual(basis.konflikte, []);
+  assert.deepEqual(basis.plan, { ...dort, ausdauer: hier.ausdauer });
+
+  const links = structuredClone(basis.plan), rechts = structuredClone(basis.plan);
+  links.ausdauer.A[0].erledigt = true;
+  rechts.ausdauer.A[1].minuten = 12;
+  rechts.ausdauer.B[0].erledigt = false;
+  const { plan, konflikte } = vereinen(basis.plan, links, rechts);
+  assert.deepEqual(konflikte, []);
+  assert.deepEqual(plan.ausdauer.A, [links.ausdauer.A[0], rechts.ausdauer.A[1]]);
+  assert.deepEqual(plan.ausdauer.B, rechts.ausdauer.B);
+  rechts.ausdauer.pool[2] = "Fahrrad";
+  const konflikt = vereinen(basis.plan, links, rechts, "pc");
+  assert.match(konflikt.konflikte[0], /Rudern.*Fahrrad/);
+  assert.deepEqual(konflikt.plan, rechts);
+  rechts.ausdauer.pool[2] = "Rudern";
+  rechts.ausdauer.A.shift();
+  const loeschen = vereinen(basis.plan, links, rechts, "hier");
+  assert.match(loeschen.konflikte[0], /Rudern.*nicht gewählt/);
+  assert.ok(istPlan(loeschen.plan));
+  assert.deepEqual(loeschen.plan.ausdauer.A, [links.ausdauer.A[0], rechts.ausdauer.A[0]]);
+  assert.deepEqual(vereinen(basis.plan, links, rechts, "pc").plan, rechts);
 });
 
 test("Konkurrierende Änderungen erhalten denselben bestätigten Stand", async t => {

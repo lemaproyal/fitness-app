@@ -1,6 +1,6 @@
 # Fit mit 90 — Projektübersicht
 
-Alles Wesentliche aus der Entwicklung an einer Stelle. Stand 27.12.2026, Service-Worker-Version `v21`.
+Alles Wesentliche aus der Entwicklung an einer Stelle. Stand 28.12.2026, Service-Worker-Version `v22`.
 
 - **App:** https://lemaproyal.github.io/fitness-app/
 - **Code bei GitHub:** https://github.com/lemaproyal/fitness-app
@@ -44,6 +44,21 @@ und keinen neuen erfinden.
 - Es gibt bewusst **keine Gewichte, keinen Verlauf und keinen Export**. Das war die
   Entscheidung vom 28.11.2026: „nur wie die Vorschau“.
 
+### Ausdauer nach A und B
+
+1. Unter **Rumpf** den Abschnitt **Ausdauer** aufklappen. Einen eigenen Übungsnamen
+   eingeben oder einen Eintrag aus den Vorschlägen wählen und **Hinzufügen** antippen.
+   Neue Namen kommen automatisch in den gemeinsamen Pool mit zehn Plätzen.
+2. **Minuten** pro Übung eintragen und nach dem Training **Abhaken** antippen.
+   Die Überschrift zeigt die Summe der eingetragenen Minuten und die Zahl der erledigten Übungen.
+3. **Entfernen** nimmt die Übung nur aus der aktuellen Einheit.
+   **Ausdauer-Pool bearbeiten** ändert die Namen für A und B. Um einen Namen ganz zu löschen,
+   vorher die Übung aus allen Einheiten entfernen, in denen sie ausgewählt ist.
+
+Auswahl, Reihenfolge, Dauer und Häkchen gelten jeweils für A oder B.
+**Häkchen zurücksetzen** setzt Kraft und Ausdauer der angezeigten Einheit zurück.
+Die Übungen und Minuten bleiben erhalten. Die Minuten zählen nicht als Arbeitssätze.
+
 ---
 
 ### Trainingsstand im Heimnetz abgleichen
@@ -68,7 +83,9 @@ und keinen neuen erfinden.
    Vorversion bestimmt die Auswahl den gesamten Plan. Sonst betrifft die
    Entscheidung nur die aufgeführten Unterschiede.
 
-Die App übernimmt Übungsauswahl, Sätze und Häkchen, Plyo, Kettlebell-Pool und Reihenfolge.
+Die App übernimmt Übungsauswahl, Sätze und Häkchen, Plyo, Kettlebell-Pool und Reihenfolge
+sowie Ausdauerübungen mit Minuten und Häkchen. Für die Ausdauer den Heimnetz-Dienst
+nach dem Update neu starten und auf beiden Geräten die Web-App ab `v22` verwenden.
 Welcher Trainingstag gerade offen ist, entscheidet jedes Gerät selbst.
 Beide Geräte laden passende Clips aus dem PC-Ordner. Im Abgleichmodus bleiben
 freie Felder dabei leer. Nur auf dem Handy gespeicherte Videos werden nicht

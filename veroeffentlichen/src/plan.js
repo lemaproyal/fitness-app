@@ -52,6 +52,26 @@ function zeilenFormen(tag, gespeichert) {
 const namenKopieren = (alt, anzahl) => Array.from({ length: anzahl }, (_, i) =>
   typeof alt?.[i] === "string" ? alt[i].slice(0, 80) : "");
 
+export function ausdauerLesen(alt) {
+  const pool = namenKopieren(alt?.pool, 10).map(name => name.trim());
+  const ausdauer = { pool, A: [], B: [] };
+  for (const tag of KRAFTTAGE) {
+    if (!Array.isArray(alt?.[tag])) continue;
+    const gewaehlt = new Set();
+    for (const eintrag of alt[tag]) {
+      const { index, minuten, erledigt } = eintrag ?? {};
+      if (!Number.isInteger(index) || !pool[index] || gewaehlt.has(index)) continue;
+      gewaehlt.add(index);
+      ausdauer[tag].push({
+        index,
+        minuten: Number.isInteger(minuten) && minuten >= 1 && minuten <= 999 ? minuten : null,
+        erledigt: erledigt === true,
+      });
+    }
+  }
+  return ausdauer;
+}
+
 export function zustandLesen(q) {
   const reihenfolge = Array.isArray(q?.reihenfolge) ? q.reihenfolge : [];
   return {
@@ -60,12 +80,16 @@ export function zustandLesen(q) {
     plyo: namenKopieren(q?.plyo, 6),
     pool: namenKopieren(q?.pool, 10),
     reihenfolge: [...new Set(reihenfolge.filter(i => Number.isInteger(i) && i >= 0 && i < 10))],
+    ausdauer: ausdauerLesen(q?.ausdauer),
   };
 }
 
 /** Nur Trainingsdaten teilen. Welcher Tab offen ist, entscheidet jedes Gerät selbst. */
-export function trainingsplan({ einheiten, plyo, pool, reihenfolge }) {
-  return { einheiten, plyo, pool, reihenfolge };
+export function trainingsplan({ einheiten, plyo, pool, reihenfolge, ausdauer }) {
+  const plan = { einheiten, plyo, pool, reihenfolge };
+  // Ohne Eingaben bleiben auch ältere Vergleichsstände und offene Aufträge unverändert.
+  if (ausdauer !== undefined && !gleich(ausdauer, ausdauerLesen())) plan.ausdauer = ausdauer;
+  return plan;
 }
 
 export function gleich(a, b) {

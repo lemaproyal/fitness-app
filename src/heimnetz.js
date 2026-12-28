@@ -1,4 +1,4 @@
-import { gleich, istPlan, trainingsplan, zustandLesen } from "./plan.js";
+import { ausdauerLesen, gleich, istPlan, KRAFTTAGE, trainingsplan, zustandLesen } from "./plan.js";
 
 export const amPC = globalThis.location?.origin === "http://127.0.0.1:5175";
 
@@ -32,10 +32,48 @@ export const lokaleClips = {
 };
 
 function beschreiben(wert) {
+  if (wert === null) return "nicht gewählt";
   if (typeof wert === "boolean") return wert ? "erledigt" : "offen";
   if (typeof wert === "string") return wert || "leer";
   if (Array.isArray(wert)) return wert.map(i => i + 1).join(", ") || "leer";
+  if ("minuten" in wert) return (wert.minuten === null ? "ohne Dauer" : wert.minuten + " Min.") +
+    ", " + beschreiben(wert.erledigt);
+  if ("A" in wert) return (wert.name || "leer") + " · A " + beschreiben(wert.A) + " · B " + beschreiben(wert.B);
   return wert.name + " (" + wert.erledigt.filter(Boolean).length + "/" + wert.saetze + " Sätze)";
+}
+
+function ausdauerVereinen(plaene, feld) {
+  const staende = plaene.map(plan => plan.ausdauer ?? ausdauerLesen());
+  const neu = ausdauerLesen();
+  for (const index of neu.pool.keys()) {
+    const plaetze = staende.map(s => ({
+      name: s.pool[index],
+      A: s.A.find(e => e.index === index) ?? null,
+      B: s.B.find(e => e.index === index) ?? null,
+    }));
+    // Beim Umbenennen gehören beide Tage zum Platz. Sonst könnten Häkchen
+    // oder Minuten der bisherigen Übung bei einer anderen Übung landen.
+    const umbenannt = plaetze.some(p => p.name !== plaetze[0].name);
+    const titel = "Ausdauer " + (index + 1);
+    const platz = umbenannt ? feld(titel, ...plaetze) : plaetze[0];
+    neu.pool[index] = platz.name;
+    for (const tag of KRAFTTAGE) {
+      const eintrag = umbenannt ? platz[tag] :
+        feld(tag + " · " + titel + " · " + platz.name, ...plaetze.map(p => p[tag]));
+      if (eintrag) neu[tag].push(eintrag);
+    }
+  }
+  for (const tag of KRAFTTAGE) {
+    const gewaehlt = new Set(neu[tag].map(e => e.index));
+    const folgen = staende.map(s => s[tag].map(e => e.index).filter(i => gewaehlt.has(i)));
+    const folge = feld(tag + " · Ausdauer-Reihenfolge", ...folgen);
+    // Bei abgelehnter Löschung die Position der erhaltenen Übung bewahren.
+    // Bei unabhängigen Ergänzungen die jeweils andere Auswahl anhängen.
+    const reihenfolge = [folge, folgen[1], folgen[2]].find(f => f.length === gewaehlt.size)
+      ?? [...folge, ...folgen[1], ...folgen[2]];
+    neu[tag].sort((a, b) => reihenfolge.indexOf(a.index) - reihenfolge.indexOf(b.index));
+  }
+  return neu;
 }
 
 /** Unabhängige Änderungen kombinieren. Die Reihenfolge bezieht sich auf feste Pool-Plätze. */
@@ -69,7 +107,8 @@ export function vereinen(alt, hier, dort, auswahl, versuch = hier) {
       feld(titel + (i + 1), alt[gruppe][i], a, dort[gruppe][i], versuch[gruppe][i]));
   }
   plan.reihenfolge = feld("Reihenfolge C", alt.reihenfolge, hier.reihenfolge, dort.reihenfolge, versuch.reihenfolge);
-  return { plan, konflikte };
+  plan.ausdauer = ausdauerVereinen([alt, hier, dort, versuch], feld);
+  return { plan: trainingsplan(plan), konflikte };
 }
 
 const $ = id => document.getElementById(id);

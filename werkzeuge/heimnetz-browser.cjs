@@ -115,6 +115,10 @@ async function pruefen() {
     await handy.click("#c-hinzufuegen");
     await handy.selectOption("#c-wahl", "0");
     await handy.click("#c-hinzufuegen");
+    // Ein sofortiges Neuladen kann eine noch laufende IndexedDB-Transaktion abbrechen.
+    await warten(() => handy.evaluate(async () =>
+      (await (await import("./src/speicher.js")).zustand.lesen())?.reihenfolge.length === 2),
+      "Zweite Kettlebell-Auswahl nicht gespeichert");
     await handy.evaluate(() => navigator.serviceWorker.ready.then(() => true));
     await handy.reload();
     await handy.getByText("Handystand übertragen", { exact: true }).waitFor();
@@ -246,6 +250,62 @@ async function pruefen() {
     await handy.getByText("Heimnetz · gespeichert").waitFor();
     assert.equal(await haken.getAttribute("aria-pressed"), "true");
     console.log("OK unabhängiger PC-Haken ist keine Schreibbestätigung, Konflikt zugunsten PC geklärt");
+    // Den bisherigen Plan ohne Ausdauer direkt weiterverwenden.
+    assert.ok(!aktuell().ausdauer);
+    await pc.click("#ausdauer > summary");
+    const auswahl = pc.locator("#ausdauer-wahl");
+    const dauer = seite => seite.locator("#ausdauer-liste input");
+    const fertig = seite => seite.locator("#ausdauer-liste .erledigen").first();
+    for (const [name, minuten] of [["Rudern", "12"], ["SkiErg", "8"]]) {
+      await auswahl.fill(name);
+      await pc.click("#ausdauer-hinzufuegen");
+      await dauer(pc).last().fill(minuten);
+    }
+    await fertig(pc).click();
+    await auswahl.fill(" rudern ");
+    await auswahl.press("Enter");
+    assert.equal(await dauer(pc).count(), 2);
+    assert.equal(await pc.locator("#ausdauer-stand").innerText(), "20 Min. · 1 von 2 abgehakt");
+    await pc.click("[data-tag=B]");
+    assert.equal(await dauer(pc).count(), 0);
+    assert.equal(await pc.locator("#ausdauer-optionen option").first().getAttribute("value"), "Rudern");
+    await auswahl.fill("Rudern");
+    await auswahl.press("Enter");
+    await dauer(pc).fill("15");
+    await fertig(pc).click();
+    await bild(pc, "pc-ausdauer-b");
+    await warten(() => aktuell().ausdauer?.B[0]?.erledigt, "Zeit und Haken B fehlen");
+    await handy.click("#heimStart");
+    await handy.click("#ausdauer > summary");
+    await fertig(handy).waitFor();
+    assert.equal(await dauer(handy).first().inputValue(), "12");
+    assert.equal(await fertig(handy).getAttribute("aria-pressed"), "true");
+    await bild(handy, "handy-ausdauer-a");
+    offline = true;
+    await handy.context().setOffline(true);
+    await handy.click("#btnZuruecksetzen");
+    await handy.getByRole("button", { name: "SkiErg aus A entfernen" }).click();
+    await handy.locator("#ausdauer details summary").click();
+    await handy.locator("#ausdauer-pool input").first().fill("Rudergerät");
+    await handy.locator("#ausdauer-pool input").first().press("Tab");
+    await handy.getByText("Kein Abgleich").waitFor();
+    await handy.reload();
+    await handy.click("#ausdauer > summary");
+    assert.equal(await dauer(handy).count(), 1);
+    assert.equal(await dauer(handy).inputValue(), "12");
+    assert.equal(await fertig(handy).getAttribute("aria-pressed"), "false");
+    await handy.click("[data-tag=B]");
+    assert.equal(await dauer(handy).inputValue(), "15");
+    assert.equal(await fertig(handy).getAttribute("aria-pressed"), "true");
+    assert.equal(await handy.locator("#ausdauer-liste strong").innerText(), "Rudergerät");
+    offline = false;
+    await handy.context().setOffline(false);
+    await warten(async () => await pc.locator("#ausdauer-liste strong").first().textContent() === "Rudergerät",
+      "Offline-Änderung im Ausdauer-Pool fehlt");
+    assert.deepEqual(aktuell().ausdauer.A, [{ index: 0, minuten: 12, erledigt: false }]);
+    assert.equal(aktuell().ausdauer.pool[1], "SkiErg");
+    assert.deepEqual(fehler, []);
+    console.log("OK Ausdauer mit gemeinsamem Pool, getrennten Minuten und Haken, Offline-Neustart und Abgleich");
     const neu = await browser.newPage();
     neu.setDefaultTimeout(7500);
     await neu.exposeFunction("testAnfrage", anfrage);
