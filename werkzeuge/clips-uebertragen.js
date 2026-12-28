@@ -6,55 +6,58 @@
  * einmal pro Minute, solange sie offen ist.
  */
 const fs = require("node:fs");
-const path = require("node:path");
 const { clipOrdnerStarten } = require("./clip-ordner.js");
 
 const ANDERE_VIDEOS = /\.(avi|mkv|wmv|mpe?g|flv)$/i;
 
-function clipsUebertragen({ wurzel, port, lokalTesten, ruheMs = 15000, hoechstensMs = 600000, melden = console.log } = {}) {
+function clipsUebertragen({ wurzel, port, lokalTesten, ruheMs = 15000, hoechstensMs = 600000,
+  melden = console.log, heimnetz, clipKnopf, signal } = {}) {
   return new Promise((fertig, fehlgeschlagen) => {
     let angeboten = null;        // Dateiversionen aus der letzten Liste fürs Handy
     const begonnen = new Map();  // noch nicht vollständig abgeholte Clips
     let uebertragen = 0;
     let zuletzt = Date.now();
 
-    const dienst = clipOrdnerStarten({
-      wurzel, port, lokalTesten,
-      beiAbruf({ art, clips, clip, bis }) {
-        zuletzt = Date.now();
-        if (art === "liste") {
-          if (!angeboten) melden(`Handy verbunden. ${clips.length} Clips im Ordner.`);
-          angeboten = new Set(clips.map(c => c.id));
-          // Eine inzwischen geänderte Datei kommt unter neuer Kennung erneut dran.
-          for (const id of begonnen.keys()) if (!angeboten.has(id)) begonnen.delete(id);
-        } else if (bis < clip.groesse) {
-          begonnen.set(clip.id, clip.dateiname);
-        } else {
-          begonnen.delete(clip.id);
-          uebertragen++;
-          melden(`  übertragen: ${clip.dateiname}`);
-        }
-      },
-    });
+    function beiAbruf({ art, clips, clip, bis }) {
+      zuletzt = Date.now();
+      if (art === "liste") {
+        if (!angeboten) melden(`Handy verbunden. ${clips.length} Clips im Ordner.`);
+        angeboten = new Set(clips.map(c => c.id));
+        // Eine inzwischen geänderte Datei kommt unter neuer Kennung erneut dran.
+        for (const id of begonnen.keys()) if (!angeboten.has(id)) begonnen.delete(id);
+      } else if (bis < clip.groesse) {
+        begonnen.set(clip.id, clip.dateiname);
+      } else {
+        begonnen.delete(clip.id);
+        uebertragen++;
+        melden(`  übertragen: ${clip.dateiname}`);
+      }
+    }
+    const dienst = heimnetz ?? clipOrdnerStarten({ wurzel, port, lokalTesten, beiAbruf });
     const { server, ordner, liste } = dienst;
 
     let pruefung = null;
     function ende(ergebnis, fehler) {
       clearInterval(pruefung);
-      server.close();
-      server.closeAllConnections();
+      if (heimnetz) {
+        if (clipKnopf.abruf !== beiAbruf) return;
+        clipKnopf.abruf = null;
+      } else {
+        server.close();
+        server.closeAllConnections();
+      }
       if (fehler) fehlgeschlagen(fehler);
       else fertig(ergebnis);
     }
 
-    server.once("error", fehler => {
+    if (!heimnetz) server.once("error", fehler => {
       clearInterval(pruefung);
       fehlgeschlagen(fehler.code === "EADDRINUSE"
         ? new Error("Es läuft bereits eine Übertragung. Bitte das andere Fenster schließen.") : fehler);
     });
 
-    server.once("listening", () => {
-      if (!dienst.adressen.length) return ende(null, new Error("Der PC ist gerade nicht im Heimnetz."));
+    function starten() {
+      if (!dienst.verbindung.adressen.length) return ende(null, new Error("Der PC ist gerade nicht im Heimnetz."));
       const andere = fs.readdirSync(ordner).filter(name => ANDERE_VIDEOS.test(name));
       if (andere.length) melden(`Nicht unterstützt, erst mit ClipStudio umwandeln: ${andere.join(", ")}`);
       melden("Jetzt am Handy „Fit mit 90“ öffnen. Warte auf das Handy …");
@@ -81,14 +84,53 @@ function clipsUebertragen({ wurzel, port, lokalTesten, ruheMs = 15000, hoechsten
           prueft = false;
         }
       }, Math.min(1000, ruheMs));
-    });
+    }
+    if (!heimnetz) return server.once("listening", starten);
+    if (clipKnopf.abruf) return fehlgeschlagen(new Error("Es läuft bereits eine Übertragung."));
+    clipKnopf.abruf = beiAbruf;
+    signal.addEventListener("abort", () => ende(null, new Error("Übertragung beendet.")), { once: true });
+    try { starten(); } catch (fehler) { ende(null, fehler); }
   });
 }
 
-module.exports = { clipsUebertragen };
+const PC = "http://127.0.0.1:5175";
+async function heimnetzStatus(adresse = PC) {
+  try {
+    const antwort = await fetch(adresse + "/heimnetz-status", {
+      headers: { "X-Fit-90": "1" }, redirect: "error", signal: AbortSignal.timeout(2000),
+    });
+    const status = antwort.ok && await antwort.json();
+    return status?.dienst === "fitmit90" ? status : null;
+  } catch { return null; }
+}
+
+async function knopfDruecken(adresse = PC, melden = console.log) {
+  const antwort = await fetch(adresse + "/clips-uebertragen", {
+    method: "POST", redirect: "error", headers: { Origin: adresse, "X-Fit-90": "1" },
+  });
+  if (!antwort.ok) throw new Error("Übertragung konnte nicht gestartet werden.");
+  const { createInterface } = require("node:readline");
+  const { Readable } = require("node:stream");
+  for await (const zeile of createInterface({ input: Readable.fromWeb(antwort.body) })) {
+    const nachricht = JSON.parse(zeile);
+    if (nachricht.fehler) throw new Error(nachricht.fehler);
+    if (nachricht.ergebnis) return nachricht.ergebnis;
+    melden(nachricht.text);
+  }
+  throw new Error("Der Heimnetz-Dienst wurde beendet.");
+}
+
+module.exports = { clipsUebertragen, heimnetzStatus, knopfDruecken };
+
+async function starten() {
+  const status = await heimnetzStatus();
+  if (!status) return clipsUebertragen();
+  if (!status.hintergrund) throw new Error("Bitte zuerst das manuelle Heimnetzfenster schließen.");
+  return knopfDruecken();
+}
 
 if (require.main === module) {
-  clipsUebertragen().then(({ uebertragen }) => {
+  starten().then(({ uebertragen }) => {
     console.log(uebertragen
       ? `\nFertig: ${uebertragen} ${uebertragen === 1 ? "Clip" : "Clips"} übertragen.`
       : "\nFertig: Das Handy hatte schon alle Clips.");

@@ -10,6 +10,7 @@ const { once } = require("node:events");
 const { randomUUID } = require("node:crypto");
 const { heimnetzStarten } = require("./heimnetz.js");
 const { clipOrdnerStarten } = require("./clip-ordner.js");
+const { heimnetzStatus, knopfDruecken } = require("./clips-uebertragen.js");
 const { istPlan, trainingsplan, zustandLesen } = require("../src/plan.js");
 const { vereinen } = require("../src/heimnetz.js");
 
@@ -28,8 +29,9 @@ function testOrdner(t) {
   return wurzel;
 }
 
-async function pruefstand(t, wurzel) {
-  const optionen = { wurzel, lokalTesten: true, port: 0, browserPort: 0 };
+async function pruefstand(t, wurzel, hintergrund = false) {
+  const optionen = { wurzel, lokalTesten: true, port: 0, browserPort: 0, hintergrund,
+    zeiten: { ruheMs: 120, hoechstensMs: 1200 } };
   const dienst = await heimnetzStarten(optionen);
   t.after(() => dienst.beenden());
   const privat = datei => path.join(wurzel, ".clip-ordner", datei);
@@ -227,6 +229,46 @@ test("Nur öffentliche Seiten am PC, Clips am PC und Handy, keine privaten Konfi
   assert.equal(await handy(undefined, 200, {}, pfad), "Test");
   assert.equal(await pc(undefined, 200, {}, pfad), "Test");
 });
+
+test("Hintergrunddienst gleicht immer ab, Handy bekommt Videos nur während des Knopfdrucks",
+  { timeout: 10000 }, async t => {
+    const wurzel = testOrdner(t);
+    const { handy, pc, adresse } = await pruefstand(t, wurzel, true);
+    const origin = new URL(adresse).origin;
+    assert.deepEqual(await heimnetzStatus(origin), { dienst: "fitmit90", hintergrund: true });
+    const start = await handy({ ...leer, stand: beispiel("Start") });
+    const video = path.join(wurzel, "Clips Exercises", "KB Test.mp4");
+    fs.writeFileSync(video, "Video");
+    fs.utimesSync(video, 1, 1);
+    const lokal = await pc(undefined, 200, {}, "/liste");
+    const pfad = "/clip/" + lokal[0].id + "/0";
+    assert.ok(lokal[0].nurClips);
+    assert.equal(await pc(undefined, 200, {}, pfad), "Video");
+    await pc({}, 403, { "x-fit-90": "" }, "/clips-uebertragen");
+    await pc({}, 403, { origin: "https://fremd.invalid" }, "/clips-uebertragen");
+    await handy({}, 404, {}, "/clips-uebertragen");
+    assert.deepEqual(await handy(undefined, 200, {}, "/liste"), []);
+    await handy(undefined, 404, {}, pfad);
+
+    const bereit = Promise.withResolvers();
+    const ende = knopfDruecken(origin, bereit.resolve);
+    await Promise.race([bereit.promise, ende]);
+    await assert.rejects(knopfDruecken(origin), /bereits eine Übertragung/);
+    assert.deepEqual(await pc(leer), start);
+    // Ein Abruf am PC darf den Knopf nicht vor der Handy-Abholung beenden.
+    await pc(undefined, 200, {}, "/liste");
+    await new Promise(fertig => setTimeout(fertig, 300));
+    const liste = await handy(undefined, 200, {}, "/liste");
+    assert.equal(liste[0].id, lokal[0].id);
+    assert.ok(!liste[0].nurClips);
+    assert.equal(await handy(undefined, 200, {}, pfad), "Video");
+    assert.deepEqual(await ende, { uebertragen: 1 });
+    await handy(undefined, 404, {}, pfad);
+    assert.deepEqual(await handy(undefined, 200, {}, "/liste"), []);
+    assert.deepEqual(await handy(leer), start);
+    await assert.rejects(knopfDruecken(origin, () => {}), /nicht gemeldet/);
+    assert.deepEqual(await handy(undefined, 200, {}, "/liste"), []);
+  });
 
 test("Der separate Clip-Knopf bietet keinen Trainingsabgleich an", async t => {
   const wurzel = testOrdner(t);

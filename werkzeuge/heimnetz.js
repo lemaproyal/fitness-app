@@ -8,6 +8,7 @@ const { once } = require("node:events");
 const { isDeepStrictEqual } = require("node:util");
 const { istPlan } = require("../src/plan.js");
 const { clipOrdnerStarten } = require("./clip-ordner.js");
+const { clipsUebertragen, heimnetzStatus } = require("./clips-uebertragen.js");
 
 const WURZEL = path.join(__dirname, "..");
 const MAX_BYTES = 32 * 1024;
@@ -119,7 +120,7 @@ const TYPEN = {
   ".png": "image/png", ".webmanifest": "application/manifest+json",
 };
 
-function browserSeite(clipAbrufen, abgleich) {
+function browserSeite(heimnetz, abgleich, clipKnopf, zeiten) {
   return http.createServer((anfrage, antwort) => {
     antwort.setHeader("Cache-Control", "no-store");
     antwort.setHeader("Cross-Origin-Resource-Policy", "same-origin");
@@ -131,11 +132,30 @@ function browserSeite(clipAbrufen, abgleich) {
       return antwort.writeHead(403).end();
     }
     const pfad = anfrage.url === "/" ? "/index.html" : anfrage.url;
-    if (pfad === "/abgleich" || pfad === "/liste" || pfad.startsWith("/clip/")) {
+    if (["/abgleich", "/liste", "/heimnetz-status", "/clips-uebertragen"].includes(pfad) || pfad.startsWith("/clip/")) {
       if ((quelle && quelle !== "same-origin") || anfrage.headers["x-fit-90"] !== "1") {
         return antwort.writeHead(403).end();
       }
-      if (pfad !== "/abgleich") return clipAbrufen(anfrage, antwort);
+      if (pfad === "/heimnetz-status") {
+        if (anfrage.method !== "GET") return antwort.writeHead(405).end();
+        return antwort.writeHead(200, { "Content-Type": "application/json" })
+          .end(JSON.stringify({ dienst: "fitmit90", hintergrund: !!clipKnopf }));
+      }
+      if (pfad === "/clips-uebertragen") {
+        if (!clipKnopf || anfrage.method !== "POST") return antwort.writeHead(405).end();
+        // Nur der lokale Knopf öffnet die Freigabe. Sein Fenster erhält den
+        // Fortschritt und beim Schließen endet auch die Freigabe.
+        const abbruch = new AbortController();
+        antwort.once("close", () => abbruch.abort());
+        antwort.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8" });
+        const senden = info => antwort.write(JSON.stringify(info) + "\n");
+        clipsUebertragen({ ...zeiten, heimnetz, clipKnopf, signal: abbruch.signal,
+          melden: text => senden({ text }) })
+          .then(ergebnis => senden({ ergebnis }), fehler => senden({ fehler: fehler.message }))
+          .finally(() => antwort.end());
+        return;
+      }
+      if (pfad !== "/abgleich") return heimnetz.clipAbrufen(anfrage, antwort);
       if (anfrage.method !== "POST") return antwort.writeHead(405).end();
       return abgleich(anfrage, antwort);
     }
@@ -149,12 +169,15 @@ function browserSeite(clipAbrufen, abgleich) {
   });
 }
 
-async function heimnetzStarten({ wurzel = WURZEL, lokalTesten = false, port, browserPort = 5175 } = {}) {
+async function heimnetzStarten({ wurzel = WURZEL, lokalTesten = false, port, browserPort = 5175,
+  hintergrund = false, zeiten } = {}) {
   const abgleichen = speicher(wurzel);
-  const { server, verbindung, clipAbrufen } = clipOrdnerStarten({
-    wurzel, lokalTesten, port, beiAbgleich: abgleichAnfrage(abgleichen, true),
+  const clipKnopf = hintergrund ? { abruf: null } : null;
+  const heimnetz = clipOrdnerStarten({
+    wurzel, lokalTesten, port, beiAbgleich: abgleichAnfrage(abgleichen, true), clipKnopf,
   });
-  const browser = browserSeite(clipAbrufen, abgleichAnfrage(abgleichen, false));
+  const { server, verbindung } = heimnetz;
+  const browser = browserSeite(heimnetz, abgleichAnfrage(abgleichen, false), clipKnopf, zeiten);
   function beenden() {
     return Promise.all([browser, server].map(dienst => new Promise(fertig => {
       dienst.close(() => fertig());
@@ -175,20 +198,26 @@ async function heimnetzStarten({ wurzel = WURZEL, lokalTesten = false, port, bro
 
 module.exports = { heimnetzStarten };
 
-if (require.main === module) {
-  heimnetzStarten().then(({ adresse, beenden, verbindung }) => {
+async function starten() {
+  const adresse = "http://127.0.0.1:5175/";
+  if (!await heimnetzStatus()) {
+    const { beenden, verbindung } = await heimnetzStarten({ hintergrund: process.argv.includes("--hintergrund") });
+    process.once("SIGINT", beenden);
     console.log("Fit mit 90 im Browser öffnen: " + adresse);
     console.log("Beim ersten Mal am Handy auf „Handystand übertragen“ tippen.");
     console.log("Dieses Fenster geöffnet lassen. Zum Beenden Strg+C drücken.");
     if (!verbindung.adressen.length) console.log("Der PC ist gerade nicht im Heimnetz.");
-    if (process.platform === "win32" && process.argv.includes("--oeffnen")) {
-      const { spawn } = require("node:child_process");
-      const explorer = path.join(process.env.SystemRoot, "explorer.exe");
-      spawn(explorer, [adresse], { windowsHide: true, stdio: "ignore" })
-        .on("error", () => console.error("Bitte die Adresse oben im Browser öffnen."));
-    }
-    process.once("SIGINT", beenden);
-  }).catch(fehler => {
+  }
+  if (process.platform === "win32" && process.argv.includes("--oeffnen")) {
+    const { spawn } = require("node:child_process");
+    const explorer = path.join(process.env.SystemRoot, "explorer.exe");
+    spawn(explorer, [adresse], { windowsHide: true, stdio: "ignore" })
+      .on("error", () => console.error("Bitte die Adresse oben im Browser öffnen."));
+  }
+}
+
+if (require.main === module) {
+  starten().catch(fehler => {
     console.error(fehler.code === "EADDRINUSE"
       ? "Ein Anschluss ist bereits belegt. Bitte die laufende Clip-Übertragung oder den Heimnetz-Abgleich schließen."
       : fehler.message);

@@ -71,10 +71,10 @@ Die Übungen und Minuten bleiben erhalten. Die Minuten zählen nicht als Arbeits
 
 ### Trainingsstand im Heimnetz abgleichen
 
-1. **Am PC** im Projektordner **Fit mit 90 im Heimnetz.bat** doppelklicken.
-   Das Fenster offen lassen. Die lokale Seite unter <http://127.0.0.1:5175/>
-   öffnet sich im Standardbrowser. „Clips aufs Handy“ vorher beenden,
-   da beide denselben Anschluss nutzen. Kein Autostart.
+1. **Am PC** das Lesezeichen **Fit mit 90** für <http://127.0.0.1:5175/> öffnen.
+   Seit 28.12.2026 startet der Heimnetz-Dienst auf dem eingerichteten PC bei der
+   Windows-Anmeldung im Hintergrund. Das Schließen des Browserfensters beendet
+   ihn nicht. Die öffentliche GitHub-Seite hat weiterhin einen eigenen Datenstand.
 2. **Am Handy** die aktualisierte APK über die bisherige installieren und im
    selben Heimnetz öffnen. Bleibt die bisherige PC-Kopplung erhalten, entfällt
    das Einrichten. Sonst über **PC-Clips → PC verbinden** koppeln (siehe unten).
@@ -95,10 +95,19 @@ Die App übernimmt Übungsauswahl, Sätze und Häkchen, Plyo, Kettlebell-Pool un
 sowie Ausdauerübungen mit Minuten und Häkchen. Für die Ausdauer den Heimnetz-Dienst
 nach dem Update neu starten und auf beiden Geräten die Web-App ab `v22` verwenden.
 Welcher Trainingstag gerade offen ist, entscheidet jedes Gerät selbst.
-Beide Geräte laden passende Clips aus dem PC-Ordner. Im Abgleichmodus bleiben
-freie Felder dabei leer. Nur auf dem Handy gespeicherte Videos werden nicht
-zurückkopiert. Für die bisherige Zuordnung neuer Clips zu freien Feldern
-weiterhin den separaten Knopf **Clips aufs Handy** verwenden.
+Der PC lädt passende Clips aus dem lokalen Ordner. Der Hintergrunddienst überträgt
+Videos auf das Handy erst mit **Clips aufs Handy**. Die Übertragung kann wie bisher
+freie Felder belegen. Nur auf dem Handy gespeicherte Videos werden nicht zurückkopiert.
+
+#### Windows-Start verwalten
+
+Im persönlichen Autostart-Ordner (`shell:startup`) verweist **Fit mit 90 - Heimnetz**
+auf `wscript.exe` mit dem vollständigen Pfad zu `werkzeuge\heimnetz-start.vbs` als
+Argument. Das Skript startet Node.js aus `%ProgramFiles%\nodejs` mit
+`werkzeuge/heimnetz.js --hintergrund`. Bei Bedarf das Skript manuell doppelklicken.
+Zum Abschalten die Verknüpfung aus dem Autostart nehmen und von Windows abmelden.
+Die bisherige Startdatei **Fit mit 90 im Heimnetz.bat** öffnet den laufenden Dienst.
+Ohne Hintergrunddienst startet sie den bisherigen manuellen Modus mit offenem Fenster.
 
 ## 3. Clips je Übung
 
@@ -129,11 +138,11 @@ aus dem PC-Ordner erneut importieren. Bewahre die Originaldateien am PC auf.
 
 ### Automatischer Import vom PC im Heimnetz
 
-Seit 01.12.2026 auf Knopfdruck. Es gibt keinen Autostart und keinen Dauerdienst mehr.
+Seit 01.12.2026 auf Knopfdruck. Der automatische Start des Trainingsabgleichs
+am 28.12.2026 ändert daran nichts.
 
 1. Neue Clips am PC in `Clips Exercises\` ablegen (mp4, m4v, webm, mov, 3gp).
-2. Auf dem Desktop **Clips aufs Handy** doppelklicken (Verknüpfung auf
-   `Clips aufs Handy.bat` im Projekt). Das Fenster zeigt den Fortschritt.
+2. **Clips aufs Handy.bat** im Projekt doppelklicken. Das Fenster zeigt den Fortschritt.
 3. Am Handy **Fit mit 90** öffnen. Die App holt nur neue und geänderte Clips ab: beim
    Öffnen, beim Zurückkehren und einmal pro Minute im Vordergrund. **PC-Clips → Jetzt
    abgleichen** prüft sofort. Das Handy muss im selben Heimnetz sein.
@@ -141,7 +150,9 @@ Seit 01.12.2026 auf Knopfdruck. Es gibt keinen Autostart und keinen Dauerdienst 
    Meldet sich das Handy zehn Minuten lang nicht, endet sie mit einem Hinweis.
 
 Das Handy holt die Clips ab, der PC kann sie nicht in eine geschlossene App schieben.
-Ohne laufende Übertragung meldet der Abgleich in der App, dass der PC nicht erreichbar ist.
+Ohne laufende Übertragung bietet der Hintergrunddienst dem Handy keine neuen Dateien an.
+Der Trainingsabgleich läuft weiter. Ohne Hintergrunddienst kann die Startdatei
+den separaten Clip-Dienst wie bisher selbst starten.
 
 Neues Handy koppeln: während einer laufenden Übertragung die Datei
 `.clip-ordner\Clip-Verbindung.json` aufs Handy kopieren und in der Android-App über
