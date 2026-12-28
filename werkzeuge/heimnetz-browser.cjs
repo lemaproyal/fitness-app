@@ -3,10 +3,11 @@
  * Android-Brücke ist nachgebildet. Der PC-Dienst läuft mit eigenem Testordner.
  * Aufruf im Projekt mit installiertem Playwright und Edge:
  * node werkzeuge/heimnetz-browser.cjs [Ausgabeordner]
+ * Mit FIT90_TEST_HANDY_V24=1 läuft nur die Handy-Seite mit dem veröffentlichten Stand v24.
  */
 const { chromium } = require("playwright");
 const { strict: assert } = require("node:assert");
-const { spawn } = require("node:child_process");
+const { spawn, execFileSync } = require("node:child_process");
 const { once } = require("node:events");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -14,8 +15,24 @@ const os = require("node:os");
 const https = require("node:https");
 const { heimnetzStarten } = require("./heimnetz.js");
 
+function handyOrdner(wurzel) {
+  const projekt = path.join(__dirname, "..");
+  if (process.env.FIT90_TEST_HANDY_V24 !== "1") return projekt;
+  const test = path.join(wurzel, "handy-v24");
+  const stand = "7037549:veroeffentlichen";
+  const git = (...args) => execFileSync("git", args, { cwd: projekt, windowsHide: true });
+  for (const datei of git("ls-tree", "-r", "--name-only", stand).toString().trim().split(/\r?\n/)) {
+    const ziel = path.join(test, datei);
+    fs.mkdirSync(path.dirname(ziel), { recursive: true });
+    fs.writeFileSync(ziel, git("show", stand + "/" + datei));
+  }
+  fs.copyFileSync(path.join(projekt, "server.js"), path.join(test, "server.js"));
+  return test;
+}
+
 async function pruefen() {
   const wurzel = fs.mkdtempSync(path.join(os.tmpdir(), "fit90-browser-"));
+  const web = handyOrdner(wurzel);
   // Auch bei laufendem Heimnetz-Dienst ausschließlich die Testkopie ansprechen.
   const privat = f => path.join(wurzel, ".clip-ordner", f);
   fs.mkdirSync(privat(""));
@@ -23,7 +40,7 @@ async function pruefen() {
   const dienst = await heimnetzStarten({ wurzel, lokalTesten: true, hintergrund: true, port: 0, browserPort: 0 });
   const kopplung = { ...dienst.verbindung, port: 5174 };
   const test = spawn(process.execPath, ["server.js"], { windowsHide: true,
-    env: { ...process.env, PORT: "17685" }, cwd: path.join(__dirname, "..") });
+    env: { ...process.env, PORT: "17685" }, cwd: web });
   let browser, offline = false, antwortVerlieren = false;
   const datei = f => JSON.parse(fs.readFileSync(privat(f), "utf8"));
   const aktuell = () => datei("training.json").stand;
@@ -129,6 +146,10 @@ async function pruefen() {
       (await (await import("./src/speicher.js")).zustand.lesen())?.reihenfolge.length === 2),
       "Zweite Kettlebell-Auswahl nicht gespeichert");
     await handy.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+    if (process.env.FIT90_TEST_HANDY_V24 === "1") {
+      assert.ok(await handy.evaluate(() => caches.has("fitness-v24")));
+      console.log("OK Handy verwendet v24 aus Commit 7037549");
+    }
     await handy.reload();
     await handy.getByText("Handystand übertragen", { exact: true }).waitFor();
     assert.equal(await pool(handy), beispiel);
@@ -403,13 +424,76 @@ async function pruefen() {
     }
     assert.deepEqual(fehler, []);
     console.log("OK Automatischer Clip-Import und Austausch, manuelle Zuordnung und Trainingsplan erhalten");
+
+    // Clip direkt im PC-Browser wählen. Der Dateiname unterscheidet sich vom Übungsnamen.
+    const platz = vorher.pool.indexOf("");
+    assert.ok(platz >= 0);
+    const name = "KB Schwünge";
+    const knopf = seite => seite.locator("#pool button[data-clip]").nth(platz);
+    for (const seite of [pc, handy]) {
+      if (!await knopf(seite).isVisible()) await seite.click("#kettlebell summary");
+      assert.equal(await knopf(seite).innerText(), "+ Clip");
+    }
+    async function zurueckZumHandy() {
+      await handy.bringToFront();
+      await handy.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await handy.waitForFunction(() => !document.hidden && !document.getElementById("pcClipsPruefen").disabled);
+    }
+    let bisher, uploads = 0;
+    pc.on("request", req => { if (new URL(req.url()).pathname === "/uebungsclip") uploads++; });
+    for (const quelle of ["Original", "Neuschnitt"]) {
+      const buffer = Buffer.from("\x00\x00\x00\x18ftypisom\x00\x00\x00\x00isommp42" + quelle);
+      await pc.bringToFront();
+      await knopf(pc).click();
+      await pc.getByRole("button", { name: bisher ? "Anderen Clip wählen" : "Clip wählen", exact: true }).waitFor();
+      await pc.setInputFiles("#clipDatei", { name: quelle + ".mp4", mimeType: "video/mp4", buffer });
+      await pc.fill("#clipName", name);
+      await zurueckZumHandy();
+      assert.equal(uploads, bisher ? 1 : 0, "Vorschau hat bereits einen Upload ausgelöst");
+      assert.equal(await inhalt(name), bisher, "Vorschau hat den Handy-Clip verändert");
+      assert.equal(await inhalt(quelle), undefined, "Vorschau wurde unter dem Dateinamen übertragen");
+      await pc.bringToFront();
+      await pc.click("#clipUebernehmen");
+      await pc.locator("#clipUebernehmen").waitFor({ state: "hidden" });
+      await pc.locator("#clipInfo").filter({ hasText: /automatischen Handy-Abgleich/ }).waitFor();
+      await pc.click("#clipZu");
+      assert.equal(uploads, bisher ? 2 : 1);
+      assert.equal(await knopf(pc).innerText(), "▶ Clip");
+      await warten(() => aktuell().pool[platz] === name, "PC hat den neuen Übungsnamen nicht gespeichert");
+      await zurueckZumHandy();
+      await warten(async () => await pool(handy, platz) === name && await inhalt(name) === buffer.toString(),
+        "Automatische Übernahme vom PC fehlt: " + quelle);
+      assert.equal(await knopf(handy).innerText(), "▶ Clip");
+      await knopf(handy).click();
+      await handy.locator("#clipAnzeige video").waitFor();
+      assert.equal(await handy.locator("#clipTitel").innerText(), name);
+      await handy.click("#clipZu");
+      bisher = buffer.toString();
+    }
+    await pc.bringToFront();
+    await knopf(pc).click();
+    await pc.click("#clipEntfernen");
+    await pc.locator("#clipEntfernen").waitFor({ state: "hidden" });
+    await pc.click("#clipZu");
+    assert.equal(await knopf(pc).innerText(), "+ Clip");
+    const angebot = await pc.evaluate(async () =>
+      (await fetch("/liste", { headers: { "X-Fit-90": "1" } })).json());
+    assert.ok(!angebot.some(c => c.dateiname === name + ".mp4"));
+    await zurueckZumHandy();
+    assert.equal(await inhalt(name), bisher);
+    assert.deepEqual(fehler, []);
+    console.log("OK PC-Vorschau bleibt lokal, Übernehmen und Austausch erreichen den Handy-Clip am Übungsnamen");
   } catch (e) {
     console.error(fehler);
     for (const seite of [pc, handy]) if (seite) console.error(await seite.locator("main").innerText().catch(() => ""));
     throw e;
   } finally {
     await browser?.close();
-    test.kill();
+    if (test.exitCode === null && test.signalCode === null) {
+      const ende = once(test, "exit");
+      test.kill();
+      await ende; // Der Server darf den temporären Handy-Ordner nicht mehr offen halten.
+    }
     await dienst.beenden();
     fs.rmSync(wurzel, { recursive: true, force: true });
   }

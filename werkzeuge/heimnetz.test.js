@@ -372,6 +372,63 @@ test("Automatik liefert neue und geänderte Clips nur an das gekoppelte Handy un
   assert.deepEqual(await aus.handy(undefined, 200, {}, "/liste"), []);
 });
 
+test("Nur die lokale PC-Seite darf Übungsclips übernehmen, Ersatz bleibt nach Neustart verfügbar", async t => {
+  const wurzel = testOrdner(t);
+  fs.mkdirSync(path.join(wurzel, ".clip-ordner"));
+  fs.writeFileSync(path.join(wurzel, ".clip-ordner", "automatik.json"), '{"automatisch":true}');
+  const { handy, pc, beenden } = await pruefstand(t, wurzel, true);
+  const original = path.join(wurzel, "Clips Exercises", "KB Übung.mp4");
+  fs.writeFileSync(original, "Original");
+  fs.utimesSync(original, 1, 1);
+  const pfad = "/uebungsclip";
+  const kopf = { "content-type": "video/mp4", "x-fit-name": encodeURIComponent("KB  Übung") };
+  await handy("Video", 405, kopf, pfad);
+  await pc("Video", 403, { ...kopf, origin: "https://fremd.invalid" }, pfad);
+  await pc("Video", 403, { ...kopf, "x-fit-90": "" }, pfad);
+  await pc("Video", 403, { ...kopf, "sec-fetch-site": "cross-site" }, pfad);
+  await pc(undefined, 405, {}, pfad);
+  await pc("Video", 400, { ...kopf, "x-fit-name": "%0A" }, pfad);
+  await pc("Video", 415, { ...kopf, "content-type": "text/plain" }, pfad);
+  await pc("", 400, kopf, pfad);
+  assert.equal((await handy(undefined, 200, {}, "/liste"))[0].groesse, 8);
+
+  const daten = "a".repeat(524288) + "Ende";
+  const { clip, automatisch } = await pc(daten, 201, kopf, pfad);
+  assert.ok(automatisch);
+  assert.equal(clip.dateiname, "KB Übung.mp4");
+  assert.equal(clip.groesse, daten.length);
+  assert.deepEqual(await handy(undefined, 200, {}, "/liste"), [{ ...clip, nurClips: true }]);
+  const laden = (id, offset = 0) => "/clip/" + id + "/" + offset;
+  assert.equal((await handy(undefined, 200, {}, laden(clip.id))).length, 524288);
+  assert.equal(await handy(undefined, 200, {}, laden(clip.id, 524288)), "Ende");
+  const neu = await pc("Neuschnitt", 201, { ...kopf, "content-type": "video/webm" }, pfad);
+  assert.notEqual(clip.id, neu.clip.id);
+  assert.equal(neu.clip.dateiname, "KB Übung.webm");
+  assert.deepEqual(await handy(undefined, 200, {}, "/liste"), [{ ...neu.clip, nurClips: true }]);
+  await handy(undefined, 404, {}, laden(clip.id));
+  assert.equal(fs.readFileSync(original, "utf8"), "Original");
+  await beenden();
+  const erneut = await pruefstand(t, wurzel, true);
+  assert.deepEqual(await erneut.handy(undefined, 200, {}, "/liste"), [{ ...neu.clip, nurClips: true }]);
+  assert.equal(await erneut.handy(undefined, 200, {}, laden(neu.clip.id)), "Neuschnitt");
+});
+
+test("Eine abgebrochene oder zu große Datei ersetzt die letzte fertige Kopie nicht", async t => {
+  const wurzel = testOrdner(t);
+  const ablage = require("./uebungsclips.js").uebungsclips(wurzel);
+  const datei = (laenge, inhalt) => ({
+    headers: { "content-type": "video/mp4", "content-length": String(laenge),
+      "x-fit-name": encodeURIComponent("Griff / Rücken") },
+    async *[Symbol.asyncIterator]() { yield Buffer.from(inhalt); },
+  });
+  const alt = await ablage.speichern(datei(3, "Alt"));
+  await assert.rejects(ablage.speichern(datei(7, "Neu")), { status: 400 });
+  await assert.rejects(ablage.speichern(datei(256 * 1024 * 1024 + 1, "Neu")), { status: 413 });
+  assert.deepEqual(await ablage.liste(), [alt]);
+  assert.equal(fs.readFileSync(alt.pfad, "utf8"), "Alt");
+  assert.equal(fs.readdirSync(path.join(wurzel, ".clip-ordner", "uebungsclips")).length, 2);
+});
+
 test("Der separate Clip-Knopf bietet keinen Trainingsabgleich an", async t => {
   const wurzel = testOrdner(t);
   const { server, verbindung, tls } = clipOrdnerStarten({ wurzel, lokalTesten: true, port: 0 });

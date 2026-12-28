@@ -17,6 +17,30 @@ async function lokal(pfad, daten) {
 export const lokaleClips = {
   verfuegbar: true,
   verbindung: () => ({}),
+  async uebernehmen(name, datei) {
+    if (!amPC) throw new Error("Öffne das Heimnetz-Lesezeichen am PC.");
+    const typ = datei.type || ({
+      mp4: "video/mp4", m4v: "video/x-m4v", mov: "video/quicktime", webm: "video/webm", "3gp": "video/3gpp",
+    })[datei.name.split(".").pop().toLowerCase()];
+    const antwort = await fetch("/uebungsclip", {
+      method: "POST", body: datei, redirect: "error", cache: "no-store",
+      headers: { "X-Fit-90": "1", "X-Fit-Name": encodeURIComponent(name), "Content-Type": typ || "application/octet-stream" },
+      signal: AbortSignal.timeout(120000),
+    }).catch(() => { throw new Error("PC-Dienst nicht erreichbar. Bitte erneut übernehmen."); });
+    if (antwort.status === 413) throw new Error("Der Clip darf höchstens 256 MiB groß sein.");
+    if (antwort.status === 415) throw new Error("Bitte MP4, M4V, MOV, WebM oder 3GP wählen.");
+    if (antwort.status === 400) throw new Error("Bitte Übungsnamen und Videodatei prüfen.");
+    if (antwort.status !== 201) throw new Error("Der PC konnte die Kopie für das Handy nicht speichern.");
+    return antwort.json();
+  },
+  async entfernen(name) {
+    if (!amPC) throw new Error("Öffne das Heimnetz-Lesezeichen am PC.");
+    const antwort = await fetch("/uebungsclip", {
+      method: "DELETE", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(10000),
+      headers: { "X-Fit-90": "1", "X-Fit-Name": encodeURIComponent(name) },
+    });
+    if (!antwort.ok) throw new Error("Die Kopie am PC konnte nicht entfernt werden.");
+  },
   async liste() {
     return { dateien: await (await lokal("/liste")).json() };
   },

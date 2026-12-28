@@ -142,13 +142,33 @@ function browserSeite(heimnetz, abgleich, clipKnopf, zeiten) {
     antwort.setHeader("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; worker-src 'none'");
     const host = "127.0.0.1:" + anfrage.socket.localPort;
     const { host: ziel, origin, "sec-fetch-site": quelle } = anfrage.headers;
-    if (ziel !== host || ((anfrage.method === "POST" || origin !== undefined) && origin !== "http://" + host)) {
+    if (ziel !== host || ((anfrage.method !== "GET" || origin !== undefined) && origin !== "http://" + host)) {
       return antwort.writeHead(403).end();
     }
     const pfad = anfrage.url === "/" ? "/index.html" : anfrage.url;
-    if (["/abgleich", "/liste", "/heimnetz-status", "/clips-uebertragen"].includes(pfad) || pfad.startsWith("/clip/")) {
+    if (["/abgleich", "/liste", "/heimnetz-status", "/clips-uebertragen", "/uebungsclip"].includes(pfad) || pfad.startsWith("/clip/")) {
       if ((quelle && quelle !== "same-origin") || anfrage.headers["x-fit-90"] !== "1") {
         return antwort.writeHead(403).end();
+      }
+      if (pfad === "/uebungsclip") {
+        if (anfrage.method === "DELETE") {
+          try {
+            heimnetz.ausApp.entfernen(anfrage);
+            return antwort.writeHead(204).end();
+          } catch (fehler) {
+            return antwort.writeHead(fehler.status ?? 500).end();
+          }
+        }
+        if (anfrage.method !== "POST") return antwort.writeHead(405).end();
+        // Nur vom lokalen Browser, niemals über den Anschluss für das Handy.
+        return heimnetz.ausApp.speichern(anfrage).then(({ clip }) => {
+          antwort.writeHead(201, { "Content-Type": "application/json" }).end(JSON.stringify({
+            clip, automatisch: !clipKnopf || !!clipKnopf.automatisch,
+          }));
+        }).catch(fehler => {
+          anfrage.resume();
+          antwort.writeHead(fehler.status ?? 500).end();
+        });
       }
       if (pfad === "/heimnetz-status") {
         if (anfrage.method !== "GET") return antwort.writeHead(405).end();

@@ -7,6 +7,7 @@ const https = require("node:https");
 const { BlockList } = require("node:net");
 const os = require("node:os");
 const path = require("node:path");
+const { uebungsclips } = require("./uebungsclips.js");
 
 const WURZEL = path.join(__dirname, "..");
 const PORT = 5174;
@@ -50,6 +51,7 @@ function clipOrdnerStarten({
   wurzel = WURZEL, port = PORT, lokalTesten = false, beiAbruf = () => {}, beiAbgleich, clipKnopf,
 } = {}) {
   const ordner = path.join(wurzel, "Clips Exercises");
+  const ausApp = uebungsclips(wurzel);
   fs.mkdirSync(ordner, { recursive: true });
   const schnittstellen = lokalTesten ? [] : privateSchnittstellen();
   const adressen = lokalTesten ? ["127.0.0.1"] : schnittstellen.map(s => s.address);
@@ -77,8 +79,17 @@ function clipOrdnerStarten({
       });
       if (stat?.isFile()) videos.set(eintrag.name, stat);
     }
+    // Eine bewusst über „+ Clip“ gewählte Aufnahme hat für diese Übung Vorrang.
+    // Das Original im Clip-Ordner bleibt dabei unberührt.
     const aktuell = new Map();
+    const schluessel = name => name.slice(0, name.lastIndexOf(".")).trim().replace(/\s+/g, " ").toLowerCase();
+    const zugeordnet = new Set();
+    for (const eintrag of await ausApp.liste()) {
+      aktuell.set(eintrag.clip.id, eintrag);
+      zugeordnet.add(schluessel(eintrag.clip.dateiname));
+    }
     for (const [dateiname, stat] of videos) {
+      if (zugeordnet.has(schluessel(dateiname))) continue;
       // Bei einer für den Übungsnamen angelegten Kopie auch einen späteren
       // Neuschnitt des Originals anbieten. Nur bereits gelistete Dateien zulassen.
       const original = clipKnopf?.zuordnungen?.[dateiname];
@@ -90,7 +101,10 @@ function clipOrdnerStarten({
     }
     // Bereits begonnene Abrufe anderer Handys bleiben für unveränderte Dateien gültig.
     dateien = aktuell;
-    return [...aktuell.values()].map(e => e.clip).sort((a, b) => a.dateiname.localeCompare(b.dateiname, "de"));
+    // Auch bei einem KB-Präfix kann ein Ordnerclip derselben Übung zugeordnet sein.
+    return [...aktuell.values()].sort((a, b) =>
+      Number(!!b.pfad) - Number(!!a.pfad) || a.clip.dateiname.localeCompare(b.clip.dateiname, "de")
+    ).map(e => e.clip);
   }
 
   async function abschnitt(antwort, eintrag, start, quittieren) {
@@ -98,13 +112,16 @@ function clipOrdnerStarten({
     if (!clip || !Number.isSafeInteger(start) || start < 0 || start >= clip.groesse) {
       return antwort.writeHead(404).end();
     }
-    const pfad = path.join(ordner, eintrag.quelle);
+    const pfad = eintrag.pfad ?? path.join(ordner, eintrag.quelle);
     if ((await fs.promises.lstat(pfad)).isSymbolicLink()) return antwort.writeHead(404).end();
     const datei = await fs.promises.open(pfad, "r");
     try {
       const daten = Buffer.alloc(Math.min(ABSCHNITT, clip.groesse - start));
       const { bytesRead } = await datei.read(daten, 0, daten.length, start);
-      if (bytesRead !== daten.length || clipEintrag(clip.dateiname, await datei.stat())?.id !== clip.id) {
+      const stat = await datei.stat();
+      const passt = eintrag.pfad ? stat.isFile() && stat.size === clip.groesse
+        : clipEintrag(clip.dateiname, stat)?.id === clip.id;
+      if (bytesRead !== daten.length || !passt) {
         return antwort.writeHead(409).end();
       }
       antwort.once("finish", () => quittieren({ art: "abschnitt", clip, bis: start + daten.length }));
@@ -192,7 +209,7 @@ function clipOrdnerStarten({
     server.on("close", () => clearInterval(netzPruefen));
   }
   server.listen(port, lokalTesten ? "127.0.0.1" : "0.0.0.0");
-  return { server, liste, clipAbrufen, ordner, adressen, ...lokal };
+  return { server, liste, clipAbrufen, ordner, adressen, ausApp, ...lokal };
 }
 
 module.exports = { clipOrdnerStarten };

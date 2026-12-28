@@ -1,6 +1,6 @@
 # Fit mit 90 — Projektübersicht
 
-Alles Wesentliche aus der Entwicklung an einer Stelle. Stand 28.12.2026, Service-Worker-Version `v24`.
+Alles Wesentliche aus der Entwicklung an einer Stelle. Stand 28.12.2026, lokaler Stand `v25`.
 
 - **App:** https://lemaproyal.github.io/fitness-app/
 - **Code bei GitHub:** https://github.com/lemaproyal/fitness-app
@@ -116,6 +116,15 @@ Ohne Hintergrunddienst startet sie den bisherigen manuellen Modus mit offenem Fe
 Jede Übung hat einen Knopf **„+ Clip“**. Liegt ein Clip vor, zeigt er **„▶ Clip“**.
 Ein Tipp darauf öffnet ein Fenster:
 
+- **Am PC über das Heimnetz-Lesezeichen** die Übung benennen, **+ Clip → Clip wählen**
+  anklicken und das Video prüfen. Erst **Übernehmen** legt eine private Kopie für
+  das gekoppelte Handy an. Der Übungsname bestimmt die Zuordnung, der Dateiname ist
+  frei wählbar. Das Clip-Fenster anschließend schließen, damit auch die Übung
+  abgeglichen wird. Ein geöffnetes PC-Browserfenster ist danach nicht erforderlich.
+- **Anderen Clip wählen → Übernehmen** ersetzt die bereitgestellte Kopie. Die
+  Quelldatei bleibt erhalten. **Entfernen** am PC beendet die Bereitstellung dieser
+  Kopie. Bereits auf dem Handy gespeicherte Videos bleiben dort. Ein gleichnamiger
+  Ordnerclip kann dann wieder automatisch importiert werden.
 - **Clip wählen** öffnet die Dateiauswahl des Geräts. Die gewählte Datei läuft zuerst
   nur **zur Ansicht**, mit Dateiname und Größe, und ist noch nicht gespeichert.
   Erst **Übernehmen** kopiert sie **in die Datenbank der App**. Danach läuft sie ohne
@@ -143,9 +152,11 @@ aus dem PC-Ordner erneut importieren. Bewahre die Originaldateien am PC auf.
 Seit 28.12.2026 kann der Hintergrunddienst alle unterstützten Videos aus
 `Clips Exercises\` automatisch mit dem gekoppelten Handy abgleichen.
 
-1. Videos am PC direkt in `Clips Exercises\` ablegen (mp4, m4v, webm, mov, 3gp).
-   Zum Aktualisieren eines Clips die Datei unter demselben Namen ersetzen.
-   Eine rein im PC-Browser über **+ Clip** gespeicherte Datei liegt nur im Browser.
+1. Videos am PC über **+ Clip** übernehmen (MP4, M4V, WebM, MOV oder 3GP bis 256 MiB)
+   oder direkt in `Clips Exercises\` ablegen. Bei gleicher Übung hat die bewusste
+   Auswahl über **+ Clip** Vorrang. Auf der öffentlichen Website bleibt die
+   manuelle Zuordnung im jeweiligen Browser. Aus früheren Versionen rein im
+   PC-Browser gespeicherte Clips bei Bedarf nochmals über **Übernehmen** auswählen.
 2. PC eingeschaltet und angemeldet lassen. Im selben Heimnetz **Fit mit 90** auf dem
    Handy öffnen. Beim Öffnen, bei der Rückkehr zur App und einmal pro Minute im
    Vordergrund holt das Handy neue und geänderte Clips ab.
@@ -221,7 +232,8 @@ Abgleich startet mit `node werkzeuge/heimnetz.js`. Die Tests unter Windows liefe
 mit Node.js 24 und OpenSSL aus Git für Windows. Die Tests verwenden ausschließlich
 Wegwerfdaten. Mit `node --test werkzeuge/heimnetz.test.js` die Schnittstellen
 prüfen, mit `node werkzeuge/heimnetz-browser.cjs` die Oberfläche (Edge und
-Playwright erforderlich, Port 17685 frei halten).
+Playwright erforderlich, Port 17685 frei halten). Mit `FIT90_TEST_HANDY_V24=1`
+lässt sich das Zusammenspiel der neuen PC-Seite mit dem Handy-Stand `v24` prüfen.
 Mit `node werkzeuge/update-browser.cjs` den Wechsel von der alten Web-App auf
 die aktuelle Fassung sowie ausgefallene Downloads und Offline-Start prüfen.
 

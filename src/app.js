@@ -393,7 +393,7 @@ async function clipFensterFuellen() {
   if (vorschauDatei) {
     videoZeigen(vorschauDatei);
     $("clipInfo").textContent = [vorschauDatei.name, groesseText(vorschauDatei.size),
-      "noch nicht gespeichert"].filter(Boolean).join(" · ");
+      amPC ? "Erst beim Übernehmen für das gekoppelte Handy bereitstellen" : "noch nicht gespeichert"].filter(Boolean).join(" · ");
     return;
   }
   if (!eintrag) {
@@ -406,6 +406,7 @@ async function clipFensterFuellen() {
   videoZeigen(eintrag.blob);
   $("clipInfo").textContent = [eintrag.dateiname, groesseText(eintrag.groesse), "auf dem Gerät"]
     .filter(Boolean).join(" · ");
+  if (amPC) $("clipInfo").textContent += " · Entfernen am PC lässt die Kopie auf dem Handy bestehen.";
 }
 
 async function clipOeffnen(name, setzen = null) {
@@ -436,32 +437,59 @@ async function clipAnsehen(datei) {
   await clipFensterFuellen();
 }
 
+function clipAktionSperren(gesperrt) {
+  for (const id of ["clipUebernehmen", "clipWaehlen", "clipName", "clipZu", "clipEntfernen"]) {
+    $(id).disabled = gesperrt;
+  }
+}
+
 async function clipUebernehmen() {
-  if (!vorschauDatei) return;
+  if (!vorschauDatei || $("clipUebernehmen").disabled) return;
   const name = namensZiel ? $("clipName").value.replace(/\s+/g, " ").trim() : offenerClip;
-  if (!name) return melden("Bitte einen Namen eintragen.");
-  melden("Clip wird gespeichert …");
+  if (!name) {
+    $("clipInfo").textContent = "Bitte einen Namen eintragen.";
+    return $("clipName").focus();
+  }
+  const datei = vorschauDatei;
+  clipAktionSperren(true);
+  $("clipInfo").textContent = "Clip wird gespeichert …";
+  let kopie;
   try {
-    await clips.speichern(name, vorschauDatei);
+    if (amPC) kopie = await lokaleClips.uebernehmen(name, datei);
+    await clips.speichern(name, datei);
     vorhandeneClips = await clips.schluessel();
     if (namensZiel && name !== offenerClip) namensZiel(name);
     offenerClip = name;
     vorschauDatei = null;
     alleClipKnoepfeZeichnen();
     await clipFensterFuellen();
-    melden("Clip gespeichert — läuft jetzt auch offline.");
+    if (kopie) {
+      $("clipInfo").textContent += kopie.automatisch
+        ? " · Für den automatischen Handy-Abgleich bereit."
+        : " · Am PC gespeichert. Zum Übertragen „Clips aufs Handy“ starten.";
+    } else melden("Clip gespeichert — läuft jetzt auch offline.");
   } catch (fehler) {
-    melden("Speichern fehlgeschlagen: " + fehler.message);
+    $("clipInfo").textContent = (kopie ? "Kopie am PC gespeichert. Browserfehler: " : "Speichern fehlgeschlagen: ") + fehler.message;
+  } finally {
+    clipAktionSperren(false);
   }
 }
 
 async function clipEntfernen() {
   if (!offenerClip) return;
-  await clips.loeschen(offenerClip);
-  vorhandeneClips = await clips.schluessel();
-  alleClipKnoepfeZeichnen();
-  await clipFensterFuellen();
-  melden("Clip entfernt.");
+  clipAktionSperren(true);
+  try {
+    if (amPC) await lokaleClips.entfernen(offenerClip);
+    await clips.loeschen(offenerClip);
+    vorhandeneClips = await clips.schluessel();
+    alleClipKnoepfeZeichnen();
+    await clipFensterFuellen();
+    melden("Clip entfernt.");
+  } catch (fehler) {
+    $("clipInfo").textContent = "Entfernen fehlgeschlagen: " + fehler.message;
+  } finally {
+    clipAktionSperren(false);
+  }
 }
 
 // ----------------------------------------------------------- PC-Ordner
@@ -649,7 +677,13 @@ $("c-hinzufuegen").addEventListener("click", () => {
 });
 
 $("clipZu").addEventListener("click", clipSchliessen);
-$("clipFenster").addEventListener("close", clipSchliessen);
+$("clipFenster").addEventListener("cancel", ev => {
+  if ($("clipUebernehmen").disabled) ev.preventDefault();
+});
+$("clipFenster").addEventListener("close", () => {
+  clipSchliessen();
+  if (amPC) heimnetz?.automatisch();
+});
 $("clipWaehlen").addEventListener("click", () => $("clipDatei").click());
 $("clipEntfernen").addEventListener("click", clipEntfernen);
 $("clipDatei").addEventListener("change", ev => {

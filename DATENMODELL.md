@@ -1,6 +1,6 @@
 # Datenmodell — Fit mit 90
 
-Stand 28.12.2026 (`v24`). Trainingsdaten und Clips liegen je Gerät und Adresse in
+Stand 28.12.2026 (`v25` am PC). Trainingsdaten und Clips liegen je Gerät und Adresse in
 IndexedDB unter **`fitmit90`**. Der optionale Abgleich sendet den Trainingsplan an den
 gekoppelten PC im Heimnetz. Code in [src/speicher.js](src/speicher.js) und [src/heimnetz.js](src/heimnetz.js).
 
@@ -92,6 +92,22 @@ Der Ablauf ist für ein gekoppeltes Handy und ein PC-Browserprofil ausgelegt.
 
 Die Android-App speichert ihre PC-Verbindungsdaten separat im lokalen Speicher der
 WebView. Der PC liefert die Clip-Daten direkt über die gekoppelte HTTPS-Verbindung.
+
+## Am PC übernommene Übungsclips
+
+Nur das lokale Heimnetz-Lesezeichen kann über `POST /uebungsclip` mit
+`X-Fit-90`, URL-kodiertem `X-Fit-Name` und dem Video als Anfrageinhalt eine
+Kopie für das Handy speichern. Der PC prüft Herkunft, Medientyp und Größe.
+Unter `.clip-ordner\uebungsclips\` liegen die privaten Videos mit zufälliger
+Versionskennung und eine JSON-Zuordnung je normalisiertem Übungsnamen.
+Die Zuordnung enthält `name`, `typ`, `id` und `groesse`. Ein neuer Eintrag
+wird erst nach vollständigem Schreiben sichtbar. Die ursprüngliche Videodatei
+bleibt unverändert. `DELETE /uebungsclip` entfernt die zugehörige PC-Kopie.
+
+Über die bestehende Clip-Liste wird der Übungsname mit passender Endung angeboten.
+Das Handy ab `v24` kann die Datei wie einen Ordnerclip abrufen und automatisch
+aktualisieren. Manuelle Zuordnungen auf dem Handy behalten Vorrang. Der
+Trainingsplan selbst enthält weiterhin keine Videos.
 
 ## Sicherung
 
