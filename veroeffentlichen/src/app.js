@@ -9,7 +9,10 @@ import { zustand, clips, clipSchluessel, groesseText } from "./speicher.js";
 import { serviceWorkerAnmelden, dauerhaftSpeichern, inAndroidApp } from "./dienst.js";
 import { pcClips as handy } from "./clip-ordner.js";
 import { amPC, heimnetzEinrichten, lokaleClips } from "./heimnetz.js";
-import { PLAN, RICHTWERT, KRAFTNAMEN, AUSDAUERTAGE, FARMERS_WALK, zustandLesen, istPlan, trainingsplan } from "./plan.js";
+import {
+  PLAN, RICHTWERT, KRAFTNAMEN, AUSDAUERTAGE, FARMERS_WALK, MAX_GEWICHT, KURZINFO_LAENGE,
+  kurzinfoLesen, zustandLesen, istPlan, trainingsplan,
+} from "./plan.js";
 
 const $ = id => document.getElementById(id);
 
@@ -66,6 +69,76 @@ const nameAusDatei = dateiname => String(dateiname ?? "")
 const alleClipKnoepfeZeichnen = () =>
   document.querySelectorAll("button[data-clip]").forEach(clipKnopfZeichnen);
 
+// --------------------------------------------------- Gewicht und Kurzinfo
+
+const kgFormat = new Intl.NumberFormat("de-DE", { useGrouping: false, maximumFractionDigits: 2 });
+
+function werteKnopfZeichnen(knopf) {
+  const werte = stand.trainingswerte[knopf.dataset.wertSchluessel];
+  const kg = werte?.gewicht == null ? "" : kgFormat.format(werte.gewicht) + " kg";
+  const text = [kg, werte?.kurzinfo].filter(Boolean).join(" · ");
+  knopf.textContent = text || "Gewicht & Kurzinfo";
+  knopf.classList.toggle("belegt", !!text);
+  knopf.setAttribute("aria-description", text);
+}
+
+function werteKnopf(schluessel, name) {
+  const knopf = element("button", "trainingswerte");
+  knopf.type = "button";
+  knopf.dataset.wertSchluessel = schluessel;
+  knopf.setAttribute("aria-label", "Gewicht & Kurzinfo für " + name);
+  knopf.setAttribute("aria-haspopup", "dialog");
+  knopf.addEventListener("click", () => werteOeffnen(schluessel, name));
+  werteKnopfZeichnen(knopf);
+  return knopf;
+}
+
+function werteOeffnen(schluessel, name) {
+  const fenster = $("werteFenster");
+  const kg = $("werteGewicht");
+  const info = $("werteKurzinfo");
+  const vorher = stand.trainingswerte[schluessel];
+  $("werteTitel").textContent = name;
+  $("werteFehler").hidden = true;
+  kg.setCustomValidity("");
+  kg.value = vorher?.gewicht == null ? "" : kgFormat.format(vorher.gewicht);
+  info.maxLength = KURZINFO_LAENGE;
+  info.value = vorher?.kurzinfo ?? "";
+  $("werteFormular").onsubmit = async ev => {
+    ev.preventDefault();
+    if ($("werteSpeichern").disabled) return;
+    const text = kg.value.trim();
+    const gewicht = text ? Number(text.replace(",", ".")) : null;
+    if (text && (!/^(?:\d+(?:[.,]\d{0,2})?|[.,]\d{1,2})$/.test(text) || gewicht > MAX_GEWICHT)) {
+      kg.setCustomValidity("Bitte ein Gewicht zwischen 0 und " + kgFormat.format(MAX_GEWICHT) +
+        " kg mit höchstens zwei Nachkommastellen eintragen.");
+      kg.reportValidity();
+      return;
+    }
+    const kurzinfo = kurzinfoLesen(info.value).trim();
+    if (gewicht === null && !kurzinfo) delete stand.trainingswerte[schluessel];
+    else stand.trainingswerte[schluessel] = { gewicht, kurzinfo };
+    $("werteSpeichern").disabled = $("werteAbbrechen").disabled = true;
+    try {
+      sichern();
+      await zustand.letzteSicherung;
+      for (const knopf of document.querySelectorAll("button.trainingswerte")) {
+        if (knopf.dataset.wertSchluessel === schluessel) werteKnopfZeichnen(knopf);
+      }
+      fenster.close();
+    } catch {
+      if (vorher) stand.trainingswerte[schluessel] = vorher;
+      else delete stand.trainingswerte[schluessel];
+      $("werteFehler").textContent = "Speichern fehlgeschlagen. Bitte erneut versuchen.";
+      $("werteFehler").hidden = false;
+    } finally {
+      $("werteSpeichern").disabled = $("werteAbbrechen").disabled = false;
+    }
+  };
+  fenster.showModal();
+  kg.select();
+}
+
 // ------------------------------------------------------------ Krafttage
 
 function summenZeigen() {
@@ -92,6 +165,7 @@ function kraftZeichnen() {
 
     const uebung = element("div", "uebungsname");
     const knopf = clipKnopf(() => eintrag.name);
+    const trainingswerte = () => werteKnopf("kraft:" + eintrag.name, eintrag.name);
 
     const satzFeld = element("label", "satzfeld");
     const anzahl = element("input");
@@ -134,6 +208,7 @@ function kraftZeichnen() {
         eintrag.erledigt.fill(false);
         hakenZeichnen();
         clipKnopfZeichnen(knopf);
+        reihe.querySelector(".trainingswerte").replaceWith(trainingswerte());
         summenZeigen();
         sichern();
       });
@@ -154,7 +229,7 @@ function kraftZeichnen() {
     });
 
     hakenZeichnen();
-    reihe.append(gruppe, uebung, satzFeld, haken);
+    reihe.append(gruppe, uebung, satzFeld, haken, trainingswerte());
     return reihe;
   }));
   summenZeigen();
@@ -180,7 +255,7 @@ function namensFelder(behaelter, namen, praefix, beiAenderung, pruefen) {
       namen[i] = neuerName;
       feld.value = neuerName;
       clipKnopfZeichnen(knopf);
-      beiAenderung?.();
+      beiAenderung?.(i, neuerName);
       sichern();
     }
     const knopf = clipKnopf(() => namen[i], uebernehmen);
@@ -195,7 +270,10 @@ function namensFelder(behaelter, namen, praefix, beiAenderung, pruefen) {
 
 function ausdauerPoolZeichnen() {
   const { ausdauer } = stand;
-  namensFelder($("ausdauer-pool"), ausdauer.pool, "Ausdauer", ausdauerZeichnen, (index, name) => {
+  namensFelder($("ausdauer-pool"), ausdauer.pool, "Ausdauer", (index, name) => {
+    if (!name) delete stand.trainingswerte["ausdauer:" + index];
+    ausdauerZeichnen();
+  }, (index, name) => {
     if (name && ausdauer.pool.some((n, i) => i !== index && clipSchluessel(n) === clipSchluessel(name))) {
       return "Diese Übung steht schon im Ausdauer-Pool.";
     }
@@ -292,7 +370,7 @@ function ausdauerZeichnen() {
       $("ausdauer-wahl").focus();
       sichern();
     });
-    punkt.append(titel, dauer, haken, weg);
+    punkt.append(titel, dauer, haken, weg, werteKnopf("ausdauer:" + eintrag.index, name));
     return punkt;
   }));
   ausdauerStandZeigen();
@@ -326,7 +404,7 @@ function kettlebellZeichnen() {
       allesZeichnen(); // Pool-Felder und Liste zeigen den neuen Namen
       sichern();
     }), weg);
-    punkt.append(zeile);
+    punkt.append(zeile, werteKnopf("kb:" + i, nameBei(i)));
     return punkt;
   }));
 }
@@ -644,6 +722,12 @@ function hinweisZeigen(text) {
 }
 
 // ------------------------------------------------------------ Verdrahtung
+
+$("werteGewicht").addEventListener("input", ev => ev.target.setCustomValidity(""));
+$("werteAbbrechen").addEventListener("click", () => $("werteFenster").close());
+$("werteFenster").addEventListener("cancel", ev => {
+  if ($("werteSpeichern").disabled) ev.preventDefault();
+});
 
 document.querySelectorAll("[data-tag]").forEach(b => b.addEventListener("click", () => {
   if (stand.tag === b.dataset.tag) return;

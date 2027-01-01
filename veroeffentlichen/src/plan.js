@@ -34,6 +34,12 @@ export const PLAN = {
 export const KRAFTTAGE = ["A", "B"];
 export const AUSDAUERTAGE = [...KRAFTTAGE, "C"];
 export const KRAFTNAMEN = Object.values(PLAN).flatMap(tag => tag.zeilen.flatMap(zeile => zeile.optionen));
+export const MAX_GEWICHT = 9999.99;
+export const KURZINFO_LAENGE = 120;
+const WERTESCHLUESSEL = new Set([
+  ...KRAFTNAMEN.map(name => "kraft:" + name),
+  ...Array.from({ length: 10 }, (_, i) => ["kb:" + i, "ausdauer:" + i]).flat(),
+]);
 
 // --------------------------------------------------------------- Zustand
 
@@ -53,6 +59,26 @@ function zeilenFormen(tag, gespeichert) {
 
 const namenKopieren = (alt, anzahl) => Array.from({ length: anzahl }, (_, i) =>
   typeof alt?.[i] === "string" ? alt[i].slice(0, 80) : "");
+
+export function kurzinfoLesen(text) {
+  if (typeof text !== "string") return "";
+  // Einzeilige Eingabe, auch nach Einfügen aus der Zwischenablage. Eine
+  // einzelne UTF-16-Hälfte kann etwa beim Kürzen eines Emojis entstehen.
+  return text.slice(0, KURZINFO_LAENGE).replace(/[\p{Cc}\u2028\u2029]/gu, " ").replace(/\p{Cs}/gu, "�");
+}
+
+function trainingswerteLesen(alt) {
+  const werte = {};
+  for (const [schluessel, eintrag] of Object.entries(alt ?? {})) {
+    if (!WERTESCHLUESSEL.has(schluessel)) continue;
+    const kg = eintrag?.gewicht;
+    const gewicht = typeof kg === "number" && kg >= 0 && kg <= MAX_GEWICHT && Number(kg.toFixed(2)) === kg
+      ? kg : null;
+    const kurzinfo = kurzinfoLesen(eintrag?.kurzinfo);
+    if (gewicht !== null || kurzinfo !== "") werte[schluessel] = { gewicht, kurzinfo };
+  }
+  return werte;
+}
 
 export function ausdauerLesen(alt) {
   const pool = namenKopieren(alt?.pool, 10).map(name => name.trim());
@@ -83,13 +109,14 @@ export function zustandLesen(q) {
     pool: namenKopieren(q?.pool, 10),
     reihenfolge: [...new Set(reihenfolge.filter(i => Number.isInteger(i) && i >= 0 && i < 10))],
     ausdauer: ausdauerLesen(q?.ausdauer),
+    trainingswerte: trainingswerteLesen(q?.trainingswerte),
   };
 }
 
 const LEERE_AUSDAUER_V22 = { pool: namenKopieren(null, 10), A: [], B: [] };
 
 /** Nur Trainingsdaten teilen. Welcher Tab offen ist, entscheidet jedes Gerät selbst. */
-export function trainingsplan({ einheiten, plyo, pool, reihenfolge, ausdauer }) {
+export function trainingsplan({ einheiten, plyo, pool, reihenfolge, ausdauer, trainingswerte }) {
   const plan = { einheiten, plyo, pool, reihenfolge };
   // Ohne Eingaben bleiben auch ältere Vergleichsstände und offene Aufträge unverändert.
   if (gleich(ausdauer?.C, [])) {
@@ -97,6 +124,7 @@ export function trainingsplan({ einheiten, plyo, pool, reihenfolge, ausdauer }) 
     delete ausdauer.C;
   }
   if (ausdauer !== undefined && !gleich(ausdauer, LEERE_AUSDAUER_V22)) plan.ausdauer = ausdauer;
+  if (trainingswerte && Object.keys(trainingswerte).length) plan.trainingswerte = trainingswerte;
   return plan;
 }
 

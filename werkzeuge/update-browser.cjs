@@ -86,6 +86,11 @@ async function pruefen() {
     await seite.click("#farmers-walk");
     await seite.fill("#ausdauer-liste input", "7");
     await seite.click("#ausdauer-liste .erledigen");
+    const werte = seite.locator("#ausdauer-liste .trainingswerte");
+    await werte.click();
+    await seite.fill("#werteGewicht", "12,5");
+    await seite.fill("#werteKurzinfo", "je Hand");
+    await seite.click("#werteSpeichern");
     await seite.click("[data-tag=A]");
     // Beim Wiederverbinden ist ein noch nicht gespeichertes Namensfeld aktiv.
     await seite.click("#plyo-bereich summary");
@@ -114,6 +119,18 @@ async function pruefen() {
     assert.equal(await seite.locator("#ausdauer-liste input").inputValue(), "7");
     assert.equal(await seite.locator("#ausdauer-liste .erledigen").getAttribute("aria-pressed"), "true");
     console.log("OK Ausdauer C nach Update und Offline-Start erhalten");
+    await werte.click();
+    assert.equal(await seite.inputValue("#werteGewicht"), "12,5");
+    assert.equal(await seite.inputValue("#werteKurzinfo"), "je Hand");
+    await seite.fill("#werteGewicht", "14,75");
+    await seite.click("#werteSpeichern");
+    await seite.locator("#werteFenster").waitFor({ state: "hidden" });
+    await seite.reload();
+    if (!await seite.locator("#ausdauer-wahl").isVisible()) await seite.click("#ausdauer > summary");
+    await werte.click();
+    assert.equal(await seite.inputValue("#werteGewicht"), "14,75");
+    assert.equal(await seite.inputValue("#werteKurzinfo"), "je Hand");
+    console.log("OK Gewicht und Kurzinfo über das Update erhalten und offline geändert");
   } finally {
     await browser?.close();
     if (server.listening) server.close();

@@ -86,6 +86,13 @@
   .satzgruppe { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-width: 0; }
   .satzgruppe button { min-width: 28px; min-height: 33px; padding-inline: 5px; }
   .satzgruppe button[aria-pressed="true"] { color: var(--text); background: var(--auswahl); border-color: var(--akzent); }
+  button.trainingswerte {
+    grid-column: 1 / -1; justify-self: start; max-width: 100%; min-width: 0;
+    color: var(--akzent); font-size: 14px; text-align: left;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .trainingswerte.belegt { background: var(--auswahl); }
+  .kettlebell-liste .trainingswerte { margin-top: 5px; }
   /* Clip-Knopf: gefüllt, wenn ein Clip liegt, sonst zurückhaltend gestrichelt. */
   button.clip { flex: 0 0 auto; min-width: 44px; padding-inline: 8px; font-size: 13px; font-weight: 600; }
   button.clip.leer { border-style: dashed; color: var(--leise); font-weight: 400; }
@@ -141,6 +148,11 @@
   .dlg-kopf { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; }
   .dlg-kopf h2 { font-size: 18px; overflow-wrap: anywhere; }
   .dlg-koerper { padding: 0 14px 14px; }
+  #werteFenster { width: min(390px, 94vw); }
+  #werteFormular { display: grid; gap: 12px; }
+  #werteFormular label { display: grid; gap: 4px; font-weight: 600; }
+  #werteFormular input { font-weight: 400; }
+  #werteFormular .dlg-fuss { justify-content: flex-end; margin-top: 0; }
   dialog video, dialog .kein-clip {
     display: block; width: 100%; max-height: 62vh; aspect-ratio: 3 / 4;
     border-radius: 10px; background: #000; object-fit: contain;
@@ -286,6 +298,23 @@
   </div>
   <div class="hinweis" id="hinweis" hidden></div>
 </main>
+
+<dialog id="werteFenster" aria-labelledby="werteTitel">
+  <div class="dlg-kopf"><h2 id="werteTitel"></h2></div>
+  <form id="werteFormular" class="dlg-koerper">
+    <label>Gewicht (kg)
+      <input id="werteGewicht" type="text" inputmode="decimal" autocomplete="off" placeholder="z. B. 12,5">
+    </label>
+    <label>Kurzinfo
+      <input id="werteKurzinfo" type="text" autocomplete="off" placeholder="z. B. pro Hantel">
+    </label>
+    <p id="werteFehler" role="alert" hidden></p>
+    <div class="dlg-fuss">
+      <button id="werteAbbrechen" type="button">Abbrechen</button>
+      <button id="werteSpeichern" type="submit" class="aktion">Speichern</button>
+    </div>
+  </form>
+</dialog>
 
 <dialog id="clipFenster" aria-labelledby="clipTitel">
   <div class="dlg-kopf">

@@ -1,6 +1,6 @@
 # Fit mit 90 — Projektübersicht
 
-Alles Wesentliche aus der Entwicklung an einer Stelle. Stand 28.12.2026, lokaler Stand `v25`.
+Alles Wesentliche aus der Entwicklung an einer Stelle. Stand 01.01.2027, Version `v26`.
 
 - **App:** https://lemaproyal.github.io/fitness-app/
 - **Code bei GitHub:** https://github.com/lemaproyal/fitness-app
@@ -26,7 +26,7 @@ ist zusätzlich ein APK-Update erforderlich.
 Öffnen, beim Zurückkehren in den Vordergrund und nach Wiederherstellung der Verbindung
 nach einer veröffentlichten Fassung. Sobald alle Dateien da sind, lädt sie automatisch
 neu. Beende vorher laufende Eingaben, füge einen angefangenen Ausdauernamen hinzu
-oder leere das Feld und schließe offene Clip-Fenster. Offline bleibt die zuletzt
+oder leere das Feld und schließe offene Dialoge. Offline bleibt die zuletzt
 vollständig installierte Fassung verfügbar. Die lokale Heimnetz-Seite lädt ihre
 Dateien weiterhin direkt vom PC.
 
@@ -49,8 +49,19 @@ und keinen neuen erfinden.
 - Je Zeile: Übung aus dem Pool wählen, Satzzahl anpassen, Sätze abhaken.
   **„Häkchen zurücksetzen“** leert die Häkchen der Einheit für das nächste Training.
 - **Plyo 1–6** und der **Kettlebell-Pool** sind freie Namensfelder.
-- Es gibt bewusst **keine Gewichte, keinen Verlauf und keinen Export**. Das war die
-  Entscheidung vom 28.11.2026: „nur wie die Vorschau“.
+
+### Gewicht und Kurzinfo
+
+Tippe bei einer Kraft-, Kettlebell- oder Ausdauerübung auf **Gewicht & Kurzinfo**.
+Trage das Gewicht in Kilogramm ein, etwa `12,5`, und bei Bedarf eine kurze Notiz,
+etwa „pro Hantel“. Du kannst auch nur eines der Felder ausfüllen. Mit **Speichern**
+steht der Eintrag direkt bei der Übung und ist beim nächsten Training auch offline
+wieder da. Tippe ihn zum Ändern an. Um ihn zu löschen, leere beide Felder und speichere.
+
+Bei Kraftübungen gehört der Eintrag zum Übungsnamen. Wechselst du zu einer
+anderen Übung und später zurück, siehst du wieder den bisherigen Eintrag.
+Bei Kettlebell- und Ausdauerübungen gehört er zum jeweiligen Platz im Pool.
+**Häkchen zurücksetzen** behält die Einträge. Gespeichert wird jeweils der aktuelle Wert.
 
 ### Ausdauer in A, B und C
 
@@ -94,8 +105,9 @@ Die Übungen und Minuten bleiben erhalten. Die Minuten zählen nicht als Arbeits
    Entscheidung nur die aufgeführten Unterschiede.
 
 Die App übernimmt Übungsauswahl, Sätze und Häkchen, Plyo, Kettlebell-Pool und Reihenfolge
-sowie Ausdauerübungen mit Minuten und Häkchen. Für Ausdauer in C den Heimnetz-Dienst
-nach dem Update neu starten und auf beiden Geräten die Web-App ab `v24` verwenden.
+sowie Ausdauerübungen mit Minuten und Häkchen. Seit `v26` gleicht sie auch Gewicht und
+Kurzinfo ab. Dazu den aktualisierten Heimnetz-Dienst starten und auf beiden Geräten
+die aktuelle App öffnen.
 Welcher Trainingstag gerade offen ist, entscheidet jedes Gerät selbst.
 Der PC lädt passende Clips aus dem lokalen Ordner. Mit der lokalen Clip-Automatik
 holt das gekoppelte Handy neue und geänderte Videos selbst ab. Freie Übungsfelder
@@ -266,7 +278,7 @@ und nicht angefasst. Die neue App beginnt leer.
 **Clips als Datei im Gerät statt YouTube-Links** — sie müssen im Studio ohne Empfang
 laufen. Der Preis sind Speicherplatz und die fehlende Sicherung (siehe §3).
 
-**Uhr, Gewichte, Verlauf entfallen** — siehe §2.
+**Aktuelles Trainingsgewicht je Übung** — seit 01.01.2027 mit einer optionalen Kurzinfo, siehe §2.
 
 ---
 

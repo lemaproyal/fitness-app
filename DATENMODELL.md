@@ -1,6 +1,6 @@
 # Datenmodell — Fit mit 90
 
-Stand 28.12.2026 (`v25` am PC). Trainingsdaten und Clips liegen je Gerät und Adresse in
+Stand 01.01.2027 (`v26`). Trainingsdaten und Clips liegen je Gerät und Adresse in
 IndexedDB unter **`fitmit90`**. Der optionale Abgleich sendet den Trainingsplan an den
 gekoppelten PC im Heimnetz. Code in [src/speicher.js](src/speicher.js) und [src/heimnetz.js](src/heimnetz.js).
 
@@ -26,6 +26,9 @@ Beschreibung steht in der Git-Historie bis Commit `1bac4a2`.
   plyo: [ "", … ],                       // 6 freie Namen
   pool: [ "", … ],                       // 10 Kettlebell-Namen
   reihenfolge: [ 3, 0, … ],              // heutige Kettlebell-Auswahl als Index in pool
+  trainingswerte: {                      // nur belegte Einträge
+    "kraft:Langhantel-Kniebeuge": { gewicht: 42.5, kurzinfo: "inklusive Stange" },
+  },
   ausdauer: {
     pool: [ "", … ],                     // 10 gemeinsame Übungsnamen für A, B und C
     A: [ { index, minuten, erledigt }, … ],
@@ -39,6 +42,16 @@ Beim Laden prüft `zustandLesen()` alles gegen den Plan. Unbekannte Übungsnamen
 Satzzahlen außerhalb von 0–15 (bei der gesetzten Kniebeuge 1–15) fallen auf die
 Vorgabe zurück. Ändert sich der Plan im Code, bleibt der gespeicherte Zustand also
 lesbar.
+
+Seit `v26` gibt es pro Kraftübungsname (`kraft:<Name>`), Kettlebell-Platz
+(`kb:<Index>`) und Ausdauer-Platz (`ausdauer:<Index>`) jeweils ein aktuelles
+Gewicht in kg und eine Kurzinfo. Beide sind optional. Ein leeres Gewicht ist
+`null`, eine leere Kurzinfo ist `""`. Sind beide leer, entfällt der Eintrag.
+Das Gewicht erlaubt 0 bis 9999,99 kg mit höchstens zwei Nachkommastellen, die
+Kurzinfo bis zu 120 UTF-16-Codeeinheiten. Beim Laden älterer Pläne startet
+`trainingswerte` als leeres Objekt. Beim Abgleich entfällt ein leeres Objekt,
+damit alte Vergleichsstände und offene Schreibaufträge gültig bleiben.
+Der Abgleich vergleicht Gewicht und Kurzinfo einzeln.
 
 Die Ausdauerlisten enthalten pro Tag jeden benannten Poolplatz höchstens einmal,
 in der Reihenfolge der Auswahl. `index` verweist auf Platz 0 bis 9, `minuten` ist

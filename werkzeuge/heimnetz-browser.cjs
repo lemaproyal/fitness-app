@@ -483,6 +483,75 @@ async function pruefen() {
     assert.equal(await inhalt(name), bisher);
     assert.deepEqual(fehler, []);
     console.log("OK PC-Vorschau bleibt lokal, Übernehmen und Austausch erreichen den Handy-Clip am Übungsnamen");
+
+    if (process.env.FIT90_TEST_HANDY_V24 !== "1") {
+      async function eintragen(seite, knopf, gewicht, kurzinfo) {
+        await knopf.click();
+        await seite.locator("#werteGewicht").fill(gewicht);
+        await seite.locator("#werteKurzinfo").fill(kurzinfo);
+        await seite.click("#werteSpeichern");
+        await seite.locator("#werteFenster").waitFor({ state: "hidden" });
+      }
+      const kbWert = handy.locator("#c-liste button.trainingswerte").first();
+      const walkWert = handy.locator("#ausdauer-liste button.trainingswerte").first();
+      const kraftWert = seite => seite.locator("#uebungen button.trainingswerte").nth(1);
+      const auswahl = handy.getByRole("combobox", { name: "Übung für Rücken", exact: true });
+
+      assert.equal(aktuell().trainingswerte, undefined, "Altplan wurde ohne Eingabe umgeschrieben");
+      await eintragen(handy, kbWert, "16", "Pro Hand");
+      await eintragen(handy, walkWert, "12", "");
+      await handy.click("[data-tag=A]");
+      const uebung = await auswahl.inputValue();
+      const schluessel = "kraft:" + uebung;
+      await eintragen(handy, kraftWert(handy), "27,5", "Sitz auf Stufe 3");
+      await warten(() => aktuell().trainingswerte?.[schluessel]?.gewicht === 27.5, "Gewicht vom Handy fehlt am PC");
+      assert.deepEqual(aktuell().trainingswerte["kb:" + kb[0]], { gewicht: 16, kurzinfo: "Pro Hand" });
+      const walkIndex = aktuell().ausdauer.C[0].index;
+      assert.deepEqual(aktuell().trainingswerte["ausdauer:" + walkIndex], { gewicht: 12, kurzinfo: "" });
+      await kraftWert(handy).click();
+      await bild(handy, "handy-gewicht-kurzinfo");
+      await handy.locator("#werteGewicht").fill("-1");
+      await handy.click("#werteSpeichern");
+      assert.ok(await handy.locator("#werteFenster").isVisible(), "Negatives Gewicht übernommen");
+      await handy.click("#werteAbbrechen");
+
+      await auswahl.selectOption("Klimmzugmaschine");
+      await kraftWert(handy).click();
+      assert.equal(await handy.locator("#werteGewicht").inputValue(), "");
+      assert.equal(await handy.locator("#werteKurzinfo").inputValue(), "");
+      await handy.click("#werteAbbrechen");
+      await auswahl.selectOption(uebung);
+      await handy.click("[data-tag=B]");
+      await handy.click("[data-tag=A]");
+      await handy.click("#btnZuruecksetzen");
+      await handy.reload();
+      assert.match(await kraftWert(handy).innerText(), /27,5/);
+      assert.match(await kraftWert(handy).innerText(), /Sitz auf Stufe 3/);
+
+      await pc.click("[data-tag=A]");
+      await warten(async () => (await kraftWert(pc).innerText()).includes("Sitz auf Stufe 3"), "Kurzinfo im PC-Browser fehlt");
+      offline = true;
+      await handy.context().setOffline(true);
+      await eintragen(handy, kraftWert(handy), "30,25", "Sitz auf Stufe 3");
+      await handy.getByText("Kein Abgleich").waitFor();
+      await handy.reload();
+      assert.match(await kraftWert(handy).innerText(), /30,25/);
+      await eintragen(pc, kraftWert(pc), "27,5", "Sitz auf Stufe 4");
+      await warten(() => aktuell().trainingswerte[schluessel].kurzinfo === "Sitz auf Stufe 4", "Neue Kurzinfo am PC fehlt");
+      offline = false;
+      await handy.context().setOffline(false);
+      await handy.click("#heimStart");
+      await warten(async () => (await kraftWert(handy).innerText()).includes("Sitz auf Stufe 4"), "Getrennt geänderte Felder fehlen am Handy");
+      await warten(async () => (await kraftWert(pc).innerText()).includes("30,25"), "Offline-Gewicht fehlt am PC");
+      assert.deepEqual(aktuell().trainingswerte[schluessel], { gewicht: 30.25, kurzinfo: "Sitz auf Stufe 4" });
+
+      await eintragen(pc, kraftWert(pc), "", "");
+      await warten(() => !aktuell().trainingswerte[schluessel], "Gelöschte Werte blieben auf dem PC");
+      await handy.click("#heimStart");
+      await warten(async () => !(await kraftWert(handy).innerText()).includes("30,25"), "Gelöschte Werte blieben am Handy");
+      assert.deepEqual(fehler, []);
+      console.log("OK Gewicht mit Komma und Kurzinfo, Übungswechsel, Kettlebell und Farmer’s Walk, Offline-Neustart und feldweiser Abgleich");
+    }
   } catch (e) {
     console.error(fehler);
     for (const seite of [pc, handy]) if (seite) console.error(await seite.locator("main").innerText().catch(() => ""));

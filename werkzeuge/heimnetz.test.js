@@ -91,6 +91,32 @@ function mitAusdauer(alt) {
   return trainingsplan(stand);
 }
 
+test("Trainingswerte ergänzen Altpläne ohne leere Felder und erlauben nur die Eingabewerte der App", () => {
+  const alt = beispiel("Kettlebell");
+  assert.deepEqual(trainingsplan(zustandLesen(alt)), alt);
+  const key = "kraft:Langhantel-Kniebeuge";
+  const wert = (gewicht, kurzinfo) => ({ ...alt, trainingswerte: { [key]: { gewicht, kurzinfo } } });
+  for (const [gewicht, text] of [[0, ""], [null, "Nur die Stange"], [9999.99, "a".repeat(120)]]) {
+    assert.ok(istPlan(wert(gewicht, text)));
+  }
+  for (const [gewicht, text] of [[null, ""], [-1, ""], [10000, ""], [1.234, ""], ["27,5", ""], [4, "a".repeat(121)]]) {
+    assert.ok(!istPlan(wert(gewicht, text)));
+  }
+  assert.ok(!istPlan({ ...alt, trainingswerte: { "kb:10": { gewicht: 3, kurzinfo: "" } } }));
+});
+
+test("Bei widersprüchlichem Gewicht bleibt die getrennt geänderte Kurzinfo in beiden Varianten erhalten", () => {
+  const alt = beispiel("Kettlebell"), schluessel = "kb:2";
+  const aendern = (gewicht, kurzinfo) => ({ ...alt, trainingswerte: { [schluessel]: { gewicht, kurzinfo } } });
+  const basis = aendern(12, ""), handy = aendern(14, "Je Hand"), pc = aendern(16, "");
+  for (const [wahl, gewicht] of [["hier", 14], ["pc", 16]]) {
+    const { plan, konflikte } = vereinen(basis, handy, pc, wahl);
+    assert.equal(konflikte.length, 1);
+    assert.match(konflikte[0], /Kettlebell.*Gewicht/);
+    assert.deepEqual(plan, aendern(gewicht, "Je Hand"));
+  }
+});
+
 test("Ausdauer ergänzt alte Pläne ohne Umschreiben und wird in beide Richtungen übertragen", async t => {
   const { handy, pc, lesen } = await pruefstand(t, testOrdner(t));
   const alt = beispiel("Kettlebell");

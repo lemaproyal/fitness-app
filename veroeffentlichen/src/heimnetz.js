@@ -1,4 +1,4 @@
-import { AUSDAUERTAGE, ausdauerLesen, gleich, istPlan, KRAFTTAGE, trainingsplan, zustandLesen } from "./plan.js";
+import { AUSDAUERTAGE, ausdauerLesen, gleich, istPlan, KRAFTNAMEN, KRAFTTAGE, trainingsplan, zustandLesen } from "./plan.js";
 
 export const amPC = globalThis.location?.origin === "http://127.0.0.1:5175";
 
@@ -59,27 +59,51 @@ function beschreiben(wert) {
   if (wert === null) return "nicht gewählt";
   if (typeof wert === "boolean") return wert ? "erledigt" : "offen";
   if (typeof wert === "string") return wert || "leer";
+  if (typeof wert === "number") return wert.toLocaleString("de-DE") + " kg";
   if (Array.isArray(wert)) return wert.map(i => i + 1).join(", ") || "leer";
   if ("minuten" in wert) return (wert.minuten === null ? "ohne Dauer" : wert.minuten + " Min.") +
     ", " + beschreiben(wert.erledigt);
-  if ("A" in wert) return [wert.name || "leer", ...AUSDAUERTAGE.map(tag =>
-    tag + " " + beschreiben(wert[tag]))].join(" · ");
+  if ("trainingswert" in wert) {
+    const teile = [wert.name || "leer"];
+    if ("A" in wert) teile.push(...AUSDAUERTAGE.map(tag => tag + " " + beschreiben(wert[tag])));
+    if (wert.trainingswert?.gewicht != null) teile.push(beschreiben(wert.trainingswert.gewicht));
+    if (wert.trainingswert?.kurzinfo) teile.push(wert.trainingswert.kurzinfo);
+    return teile.join(" · ");
+  }
   return wert.name + " (" + wert.erledigt.filter(Boolean).length + "/" + wert.saetze + " Sätze)";
 }
 
-function ausdauerVereinen(plaene, feld) {
+function trainingswertVereinen(titel, werte, feld) {
+  const gewicht = feld(titel + " · Gewicht", ...werte.map(w => w?.gewicht ?? null));
+  const kurzinfo = feld(titel + " · Kurzinfo", ...werte.map(w => w?.kurzinfo ?? ""));
+  return gewicht !== null || kurzinfo !== "" ? { gewicht, kurzinfo } : null;
+}
+
+// Bei gleichbleibendem Namen Gewicht und Kurzinfo getrennt vergleichen.
+// Bei einer Umbenennung braucht ein Konflikt die ganze Übung samt Eingaben.
+function poolplatzVereinen(titel, schluessel, plaetze, feld, trainingswerte) {
+  const umbenannt = plaetze.some(p => p.name !== plaetze[0].name);
+  const platz = umbenannt ? feld(titel, ...plaetze) : plaetze[0];
+  const wert = umbenannt ? platz.trainingswert :
+    trainingswertVereinen(platz.name || titel, plaetze.map(p => p.trainingswert), feld);
+  if (wert) trainingswerte[schluessel] = wert;
+  return { platz, umbenannt };
+}
+
+function ausdauerVereinen(plaene, feld, trainingswerte) {
   const staende = plaene.map(plan => ausdauerLesen(plan.ausdauer));
   const neu = ausdauerLesen();
   for (const index of neu.pool.keys()) {
-    const plaetze = staende.map(s => ({
+    const schluessel = "ausdauer:" + index;
+    const plaetze = staende.map((s, i) => ({
       name: s.pool[index],
+      trainingswert: plaene[i].trainingswerte?.[schluessel] ?? null,
       ...Object.fromEntries(AUSDAUERTAGE.map(tag => [tag, s[tag].find(e => e.index === index) ?? null])),
     }));
     // Beim Umbenennen gehören alle Tage zum Platz. Sonst könnten Häkchen
     // oder Minuten der bisherigen Übung bei einer anderen Übung landen.
-    const umbenannt = plaetze.some(p => p.name !== plaetze[0].name);
     const titel = "Ausdauer " + (index + 1);
-    const platz = umbenannt ? feld(titel, ...plaetze) : plaetze[0];
+    const { platz, umbenannt } = poolplatzVereinen(titel, schluessel, plaetze, feld, trainingswerte);
     neu.pool[index] = platz.name;
     for (const tag of AUSDAUERTAGE) {
       const eintrag = umbenannt ? platz[tag] :
@@ -111,7 +135,8 @@ export function vereinen(alt, hier, dort, auswahl, versuch = hier) {
     konflikte.push(name + " · hier „" + beschreiben(a) + "“, am PC „" + beschreiben(b) + "“");
     return auswahl === "pc" ? b : a;
   }
-  const plan = { einheiten: {} };
+  const plaene = [alt, hier, dort, versuch];
+  const plan = { einheiten: {}, trainingswerte: {} };
   for (const tag of KRAFTTAGE) {
     plan.einheiten[tag] = hier.einheiten[tag].map((a, i) => {
       const basis = alt.einheiten[tag][i], b = dort.einheiten[tag][i];
@@ -125,13 +150,19 @@ export function vereinen(alt, hier, dort, auswahl, versuch = hier) {
       return feld(zeile, basis, a, b, gesendet);
     });
   }
-  for (const gruppe of ["plyo", "pool"]) {
-    const titel = gruppe === "pool" ? "Kettlebell " : "Plyo ";
-    plan[gruppe] = hier[gruppe].map((a, i) =>
-      feld(titel + (i + 1), alt[gruppe][i], a, dort[gruppe][i], versuch[gruppe][i]));
+  for (const name of new Set(KRAFTNAMEN)) {
+    const schluessel = "kraft:" + name;
+    const wert = trainingswertVereinen(name, plaene.map(p => p.trainingswerte?.[schluessel]), feld);
+    if (wert) plan.trainingswerte[schluessel] = wert;
   }
+  plan.plyo = hier.plyo.map((_, i) => feld("Plyo " + (i + 1), ...plaene.map(p => p.plyo[i])));
+  plan.pool = hier.pool.map((_, i) => {
+    const schluessel = "kb:" + i;
+    const plaetze = plaene.map(p => ({ name: p.pool[i], trainingswert: p.trainingswerte?.[schluessel] ?? null }));
+    return poolplatzVereinen("Kettlebell " + (i + 1), schluessel, plaetze, feld, plan.trainingswerte).platz.name;
+  });
   plan.reihenfolge = feld("Reihenfolge C", alt.reihenfolge, hier.reihenfolge, dort.reihenfolge, versuch.reihenfolge);
-  plan.ausdauer = ausdauerVereinen([alt, hier, dort, versuch], feld);
+  plan.ausdauer = ausdauerVereinen(plaene, feld, plan.trainingswerte);
   return { plan: trainingsplan(plan), konflikte };
 }
 
